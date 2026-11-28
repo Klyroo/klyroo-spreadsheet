@@ -26,7 +26,9 @@ public static class SpreadsheetXlsxReader
     /// <returns>The workbook, with <see cref="SpreadsheetWorkbook.InvariantNumbers"/> set.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidDataException">The content is not an <c>.xlsx</c> workbook, or a part is larger than <see cref="MaxPartLength"/>.</exception>
-    public static SpreadsheetWorkbook Read(Stream stream, string fileName)
+    public static SpreadsheetWorkbook Read(Stream stream, string fileName) => Read(stream, fileName, MaxPartLength);
+
+    internal static SpreadsheetWorkbook Read(Stream stream, string fileName, long maxPartLength)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ZipArchive zip;
@@ -41,51 +43,52 @@ public static class SpreadsheetXlsxReader
 
         using (zip)
         {
-            var workbook = Entry(zip, "xl/workbook.xml") ?? throw new InvalidDataException("The file is not an .xlsx workbook: xl/workbook.xml is missing.");
-            var (sheetRefs, date1904) = ReadWorkbook(workbook);
-            var targets = ReadRelationships(Entry(zip, "xl/_rels/workbook.xml.rels"));
+            var workbook = Entry(zip, "xl/workbook.xml", maxPartLength) ?? throw new InvalidDataException("The file is not an .xlsx workbook: xl/workbook.xml is missing.");
+            var (sheetRefs, date1904) = ReadWorkbook(workbook, maxPartLength);
+            var targets = ReadRelationships(Entry(zip, "xl/_rels/workbook.xml.rels", maxPartLength), maxPartLength);
             var budget = new SpreadsheetReadBudget();
-            var sharedStrings = ReadSharedStrings(Entry(zip, "xl/sharedStrings.xml"), budget);
-            var dateStyles = ReadDateStyles(Entry(zip, "xl/styles.xml"));
+            var sharedStrings = ReadSharedStrings(Entry(zip, "xl/sharedStrings.xml", maxPartLength), budget, maxPartLength);
+            var dateStyles = ReadDateStyles(Entry(zip, "xl/styles.xml", maxPartLength), maxPartLength);
 
             var sheets = new List<SpreadsheetSheet>();
             foreach (var (name, relId) in sheetRefs)
             {
                 if (!targets.TryGetValue(relId, out var target)) continue;
                 var path = target.StartsWith('/') ? target.TrimStart('/') : "xl/" + target;
-                var part = Entry(zip, path);
+                var part = Entry(zip, path, maxPartLength);
                 if (part is null || !path.Contains("worksheets/", StringComparison.OrdinalIgnoreCase)) continue;
-                sheets.Add(ReadSheet(part, name, sharedStrings, dateStyles, date1904, budget));
+                sheets.Add(ReadSheet(part, name, sharedStrings, dateStyles, date1904, budget, maxPartLength));
             }
             if (sheets.Count == 0) throw new InvalidDataException("The workbook has no worksheet.");
             return new SpreadsheetWorkbook(fileName, sheets) { InvariantNumbers = true };
         }
     }
 
-    private static ZipArchiveEntry? Entry(ZipArchive zip, string path)
+    private static ZipArchiveEntry? Entry(ZipArchive zip, string path, long maxPartLength)
     {
         var entry = zip.GetEntry(path) ?? zip.Entries.FirstOrDefault(e => string.Equals(e.FullName, path, StringComparison.OrdinalIgnoreCase));
-        if (entry is not null && entry.Length > MaxPartLength)
+        if (entry is not null && entry.Length > maxPartLength)
         {
             throw new InvalidDataException($"The part {path} of the workbook is too large.");
         }
         return entry;
     }
 
-    private static XmlReader Open(ZipArchiveEntry entry) =>
-        XmlReader.Create(entry.Open(), new XmlReaderSettings
+    private static XmlReader Open(ZipArchiveEntry entry, long maxPartLength) =>
+        XmlReader.Create(new BoundedReadStream(entry.Open(), maxPartLength, entry.FullName), new XmlReaderSettings
         {
+            CloseInput = true,
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
             IgnoreComments = true,
             IgnoreWhitespace = false,
         });
 
-    private static (List<(string Name, string RelId)> Sheets, bool Date1904) ReadWorkbook(ZipArchiveEntry entry)
+    private static (List<(string Name, string RelId)> Sheets, bool Date1904) ReadWorkbook(ZipArchiveEntry entry, long maxPartLength)
     {
         var sheets = new List<(string, string)>();
         var date1904 = false;
-        using var xml = Open(entry);
+        using var xml = Open(entry, maxPartLength);
         while (xml.Read())
         {
             if (xml.NodeType != XmlNodeType.Element) continue;
@@ -104,11 +107,11 @@ public static class SpreadsheetXlsxReader
         return (sheets, date1904);
     }
 
-    private static Dictionary<string, string> ReadRelationships(ZipArchiveEntry? entry)
+    private static Dictionary<string, string> ReadRelationships(ZipArchiveEntry? entry, long maxPartLength)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         if (entry is null) return map;
-        using var xml = Open(entry);
+        using var xml = Open(entry, maxPartLength);
         while (xml.Read())
         {
             if (xml.NodeType == XmlNodeType.Element && xml.LocalName == "Relationship"
@@ -120,11 +123,11 @@ public static class SpreadsheetXlsxReader
         return map;
     }
 
-    private static List<string> ReadSharedStrings(ZipArchiveEntry? entry, SpreadsheetReadBudget budget)
+    private static List<string> ReadSharedStrings(ZipArchiveEntry? entry, SpreadsheetReadBudget budget, long maxPartLength)
     {
         var strings = new List<string>();
         if (entry is null) return strings;
-        using var xml = Open(entry);
+        using var xml = Open(entry, maxPartLength);
         StringBuilder? current = null;
         var phoneticDepth = 0;
         while (xml.Read())
@@ -171,12 +174,12 @@ public static class SpreadsheetXlsxReader
     }
 
     // The indexes of cellXfs entries whose number format displays a date or a time.
-    private static HashSet<int> ReadDateStyles(ZipArchiveEntry? entry)
+    private static HashSet<int> ReadDateStyles(ZipArchiveEntry? entry, long maxPartLength)
     {
         var result = new HashSet<int>();
         if (entry is null) return result;
         var customDateFormats = new HashSet<int>();
-        using var xml = Open(entry);
+        using var xml = Open(entry, maxPartLength);
         var inCellXfs = false;
         var xfIndex = 0;
         while (xml.Read())
@@ -212,11 +215,11 @@ public static class SpreadsheetXlsxReader
         return result;
     }
 
-    private static SpreadsheetSheet ReadSheet(ZipArchiveEntry entry, string name, List<string> sharedStrings, HashSet<int> dateStyles, bool date1904, SpreadsheetReadBudget budget)
+    private static SpreadsheetSheet ReadSheet(ZipArchiveEntry entry, string name, List<string> sharedStrings, HashSet<int> dateStyles, bool date1904, SpreadsheetReadBudget budget, long maxPartLength)
     {
         var rows = new List<IReadOnlyList<string>>();
         var rowNumbers = new List<int>();
-        using var xml = Open(entry);
+        using var xml = Open(entry, maxPartLength);
 
         List<string>? cells = null;
         var rowNumber = 0;
@@ -328,5 +331,48 @@ public static class SpreadsheetXlsxReader
             letters++;
         }
         return letters == 0 ? null : index - 1;
+    }
+
+    // Enforces maxPartLength on actual decompressed bytes read, not just the untrusted ZIP central directory header.
+    internal sealed class BoundedReadStream(Stream inner, long maxBytes, string partName) : Stream
+    {
+        private long _read;
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _read; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count) => Count(inner.Read(buffer, offset, count));
+        public override int Read(Span<byte> buffer) => Count(inner.Read(buffer));
+
+        public override int ReadByte()
+        {
+            var value = inner.ReadByte();
+            if (value >= 0) Count(1);
+            return value;
+        }
+
+        private int Count(int bytes)
+        {
+            if (bytes <= 0) return bytes;
+            _read += bytes;
+            if (_read > maxBytes)
+            {
+                throw new InvalidDataException($"The part {partName} of the workbook is too large.");
+            }
+            return bytes;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) inner.Dispose();
+            base.Dispose(disposing);
+        }
     }
 }
