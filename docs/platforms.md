@@ -4,7 +4,7 @@ What runs where. Everything below comes from the project files (`IsTrimmable`, `
 
 | | `Klyroo.Spreadsheet.Core` | `Klyroo.Spreadsheet` |
 | :--- | :--- | :--- |
-| Target framework | `net10.0` | `net10.0` (Razor class library) |
+| Target framework | `net11.0` | `net11.0` (Razor class library) |
 | Package dependencies | none | `Klyroo.Spreadsheet.Core`, `Klyroo.UI` |
 | `IsTrimmable` | yes | yes |
 | `IsAotCompatible` | yes | not set |
@@ -45,7 +45,7 @@ The repository also includes [`Klyroo.Spreadsheet.Maui`](../src/Klyroo.Spreadshe
 
 ## Trimming and NativeAOT
 
-`Klyroo.Spreadsheet.Core` sets `IsTrimmable` and `IsAotCompatible`. That turns on the trimming and AOT analyzers for the project, and the build treats warnings as errors, so the project builds without trim or AOT warnings. The schema is typed by your row class and reads its properties from member expressions: the expression is read (never compiled), each property setter becomes a delegate with `MethodInfo.CreateDelegate`, and the row class is created with `new()` or the factory you pass. The row type argument carries `DynamicallyAccessedMembers(PublicProperties)`, so the trimmer keeps the property setters of the row classes you use, and the analyzers accept it without a suppression. Two things to keep in mind: `SpreadsheetRule.Email` and `SpreadsheetRule.Pattern` use `System.Text.RegularExpressions`, and a Regex built at run time with `RegexOptions.Compiled` falls back to the interpreter on NativeAOT, where it still works. This repository does not run `dotnet publish -p:PublishAot=true` on a sample, so the AOT claim rests on the analyzers, not on a published binary.
+`Klyroo.Spreadsheet.Core` sets `IsTrimmable` and `IsAotCompatible` and ships with zero NuGet package dependencies on .NET 11. Its `.xlsx` reader enforces bounded entry reads and benefits from .NET 11 `ZipArchive` CRC-32 validation, rejecting corrupted archive entries with `InvalidDataException`. That turns on the trimming and AOT analyzers for the project, and the build treats warnings as errors, so the project builds without trim or AOT warnings. The schema is typed by your row class and reads its properties from member expressions: the expression is read (never compiled), each property setter becomes a delegate with `MethodInfo.CreateDelegate`, and the row class is created with `new()` or the factory you pass. The row type argument carries `DynamicallyAccessedMembers(PublicProperties)`, so the trimmer keeps the property setters of the row classes you use, and the analyzers accept it without a suppression. Two things to keep in mind: `SpreadsheetRule.Email` and `SpreadsheetRule.Pattern` use `System.Text.RegularExpressions`, and a Regex built at run time with `RegexOptions.Compiled` falls back to the interpreter on NativeAOT, where it still works. This repository does not run `dotnet publish -p:PublishAot=true` on a sample, so the AOT claim rests on the analyzers, not on a published binary.
 
 `Klyroo.Spreadsheet` sets `IsTrimmable` only, and it depends on `Klyroo.UI`, so trimming of a Blazor app that uses it follows the rules of that package. Do not assume Blazor WebAssembly AOT or NativeAOT for the component without testing your app.
 

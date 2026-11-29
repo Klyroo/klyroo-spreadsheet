@@ -39,9 +39,9 @@ The app needs to register nothing. The file picker needs the platform setup of `
 
 ## Build
 
-Not part of `Klyroo.Spreadsheet.slnx`: it needs the MAUI workload and the sibling checkout `klyroo-ui` (`..\..\..\klyroo-ui`). It targets `net10.0` (the unit tests run on it) and `net10.0-android`, plus iOS and Mac Catalyst outside Linux and Windows on Windows.
+Not part of `Klyroo.Spreadsheet.slnx`: it needs the MAUI workload and the sibling checkout `klyroo-ui` (`..\..\..\klyroo-ui`). It targets `net11.0` (the unit tests run on it) and `net11.0-android`, plus iOS and Mac Catalyst outside Linux and Windows on Windows.
 
 ```bash
-dotnet build src/Klyroo.Spreadsheet.Maui -f net10.0-android
+dotnet build src/Klyroo.Spreadsheet.Maui -f net11.0-android
 dotnet test --project tests/Klyroo.Spreadsheet.Maui.Tests
 ```

@@ -7,8 +7,8 @@
   <Import Project="$(MSBuildThisFileDirectory)..\..\build\Version.props" />
 
   <PropertyGroup>
-    <!-- The target framework version of the library: net10.0 (the LTS) by default. A machine whose MAUI workload is the .NET 11 one builds with -p:KlyrooMauiTfm=net11.0. -->
-    <KlyrooMauiTfm Condition="'$(KlyrooMauiTfm)' == ''">net10.0</KlyrooMauiTfm>
+    <!-- The target framework version of the library: net11.0 by default. -->
+    <KlyrooMauiTfm Condition="'$(KlyrooMauiTfm)' == ''">net11.0</KlyrooMauiTfm>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
