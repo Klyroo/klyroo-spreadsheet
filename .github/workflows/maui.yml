@@ -71,7 +71,7 @@ jobs:
         with:
           repository: klyroo/klyroo-ui
           path: klyroo-ui
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - uses: actions/setup-java@v4
@@ -139,7 +139,7 @@ jobs:
         with:
           repository: klyroo/klyroo-ui
           path: klyroo-ui
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Install the MAUI workloads required by multi-target restore
@@ -199,7 +199,7 @@ jobs:
         with:
           repository: klyroo/klyroo-ui
           path: klyroo-ui
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Install the MAUI Windows workload
