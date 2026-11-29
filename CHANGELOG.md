@@ -95,6 +95,12 @@ All notable changes to this project are documented in this file. The format foll
 - A cell formatted as an elapsed time (`[h]:mm`, `[mm]:ss`, built-in format 46) is read as its number of days, like other numbers, instead of as a date.
 - `ExportInvalidRowsCsv` wrote the file's own headers above values in schema order, so columns were shifted when the file used another order. Headers now follow the schema columns.
 
+## [0.1.0-preview.2]
+
+### Changed
+
+- Dedicated 256x256 NuGet package icon (`#14b8a6` Klyroo.Spreadsheet teal accent) and `.NET 10` + `.NET 11` multi-targeting (`net10.0;net11.0`).
+
 ## [0.1.0-preview.1] - 2026-11-24
 
 ### Added
