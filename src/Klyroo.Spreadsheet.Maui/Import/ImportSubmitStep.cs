@@ -107,7 +107,7 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
             importer.SetReviewTab(SpreadsheetReviewTab.Invalid);
             importer.GoToStep("review");
         }, KlyColor.Error);
-        RejectedButtons = [again, see];
+        RejectedButtons = (KlyButton[])[again, see];
         var row = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
         var text = SheetUi.Text(texts.RowsRefused(importer.RejectedCount), 12, SheetUi.TextOf(KlyColor.Error));
         text.Margin = new Thickness(0, 0, 12, 0);

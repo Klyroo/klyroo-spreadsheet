@@ -462,7 +462,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         var previous = Nav("‹", texts.PreviousPage, page > 0, () => importer.SetReviewPage(page - 1));
         var next = Nav("›", texts.NextPage, page < pageCount - 1, () => importer.SetReviewPage(page + 1));
         var last = Nav("»", texts.LastPage, page < pageCount - 1, () => importer.SetReviewPage(pageCount - 1));
-        PagerButtons = [first, previous, next, last];
+        PagerButtons = (KlyButton[])[first, previous, next, last];
         var status = SheetUi.Text(texts.PageOf(page + 1, pageCount), 12, KlyTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap);
         status.VerticalOptions = LayoutOptions.Center;
         PagerStatus = status;
@@ -582,13 +582,13 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         }
         else if (inspected.DiscardReason == SpreadsheetDiscardReason.Manual)
         {
-            var restore = SheetUi.Link(texts.RestoreRow, () => importer.RestoreRows([inspected.Index]));
+            var restore = SheetUi.Link(texts.RestoreRow, () => importer.RestoreRows((int[])[inspected.Index]));
             buttons.Add(restore);
             actions.Add(restore);
         }
         else if (inspected.DiscardReason is null)
         {
-            var leave = SheetUi.Link(texts.LeaveOutRow, () => importer.DiscardRows([inspected.Index]), KlyColor.Error);
+            var leave = SheetUi.Link(texts.LeaveOutRow, () => importer.DiscardRows((int[])[inspected.Index]), KlyColor.Error);
             buttons.Add(leave);
             actions.Add(leave);
         }
