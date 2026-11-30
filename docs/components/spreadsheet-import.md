@@ -2,8 +2,6 @@
 
 A wizard that imports a CSV, TSV, text, .xlsx or .xls file, or pasted rows, in five steps: file, columns, values, review and import (KlySpreadsheetImport). It renders a SpreadsheetImporter that you create from a typed schema, and it never touches your row class: it reads and edits cells as text. The importer holds the state, and OnSubmit of the schema receives the importable rows as typed values.
 
-[Open the interactive page on klyroo.xyz](https://klyroo.xyz/components/spreadsheet-import)
-
 ## Examples
 
 ### A schema and a loaded file
