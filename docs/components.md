@@ -1,6 +1,6 @@
 # Components
 
-1 pages, each with the live examples above their code, then the parameters, events and slots of its components. The same examples run in full, with their state, on [klyroo.xyz](https://klyroo.xyz/components); the [API reference](api-reference.md) lists every public type.
+1 pages, each with the live examples above their code, then the parameters, events and slots of its components. The [API reference](api-reference.md) lists every public type.
 
 ## All components
 
