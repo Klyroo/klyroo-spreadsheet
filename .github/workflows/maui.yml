@@ -1,8 +1,8 @@
 name: MAUI
 
 # The native MAUI project (src/Klyroo.Spreadsheet.Maui) is not in the solution of the repository: it needs the MAUI workloads,
-# so it is built here, per platform. Every command runs from the project folder: its global.json pins the .NET 10 SDK, while the
-# one at the root of the repository rolls forward to the .NET 11 SDK that the runners preinstall, whose MAUI workloads only target net11.
+# so it is built here, per platform. Every command runs from the project folder, where the project's own global.json (the .NET SDK
+# 11.0.100, rolling forward within the 11.0 feature bands only) and Directory.Build.props apply instead of the ones at the root of the repository.
 on:
   push:
     branches: [main]
