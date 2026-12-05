@@ -20,7 +20,7 @@ A schema typed by your row class and one `SpreadsheetImporter` give you the impo
 - **One answer fixes every row with the same unknown value.** A choice cell that matches no option ("Gold" when your list has `pro`) becomes a question the user answers once (map it, leave it empty, skip the rows or create the value), and the answer applies to every row that has that value.
 - **Users correct the data where they see the errors.** Each cell is parsed to its type and checked by your rules, and the review lets users edit a cell, leave rows out and filter by issue without touching the source file, so the person who has the data fixes it instead of exporting the file again.
 - **Refused rows stay in the wizard.** Importable rows go to your callback in batches, the rows your server refuses come back as errors on those rows, and a retry sends only them, so a partial failure never imports an accepted row twice.
-- **Files are read as untrusted input.** The `.xlsx` and `.xls` readers use the base class library only, refuse a workbook of more than 2,000,000 cells or 32 million characters of text, and throw an `InvalidDataException` on a damaged file, and the template and invalid rows exports guard against CSV formula injection, so an upload endpoint does not need a third-party parser.
+- **Files are read as untrusted input.** The `.xlsx` and `.xls` readers use the base class library only, refuse a workbook of more than 2,000,000 cells or 32 Mi (33,554,432) characters of text, and throw an `InvalidDataException` on a damaged file, and the template and invalid rows exports guard against CSV formula injection, so an upload endpoint does not need a third-party parser.
 - **The engine is plain C# you can test.** Everything the wizard does is a method of the importer, so you can unit test a schema with xUnit alone and build your own screen on the same state.
 
 The [playground](https://klyroo.xyz/playground/spreadsheet/) runs the real wizard in your browser on a bundled product file with a banner, French headers and bad rows (as CSV or as a two-sheet Excel workbook), or on a file of your own: switch the schema rules and watch the row issues, the typed rows and the Razor code follow.
@@ -223,7 +223,7 @@ Klyroo.Spreadsheet is built in the open, and a contribution of any size helps, f
 
 [CONTRIBUTING.md](https://github.com/klyroo/klyroo-spreadsheet/blob/main/CONTRIBUTING.md) walks you from a fresh clone to an open pull request, with a map of the code. Please follow the [code of conduct](https://github.com/klyroo/klyroo-spreadsheet/blob/main/CODE_OF_CONDUCT.md), and report security issues privately as described in [SECURITY.md](https://github.com/klyroo/klyroo-spreadsheet/blob/main/SECURITY.md).
 
-The [contributor graph](https://github.com/Klyroo/klyroo-spreadsheet/graphs/contributors) lists everyone who has helped build Klyroo.Spreadsheet, and new names appear below once a first pull request is merged:
+The [contributor graph](https://github.com/Klyroo/klyroo-spreadsheet/graphs/contributors) lists everyone who has helped build Klyroo.Spreadsheet.
 
 [![Contributors to Klyroo.Spreadsheet](https://contrib.rocks/image?repo=Klyroo/klyroo-spreadsheet)](https://github.com/Klyroo/klyroo-spreadsheet/graphs/contributors)
 
