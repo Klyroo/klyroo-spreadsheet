@@ -4,9 +4,39 @@ A .NET library that imports CSV, TSV, Excel (`.xlsx` and `.xls`) and pasted spre
 
 [![CI](https://github.com/klyroo/klyroo-spreadsheet/actions/workflows/ci.yml/badge.svg)](https://github.com/klyroo/klyroo-spreadsheet/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/vpre/Klyroo.Spreadsheet.svg)](https://www.nuget.org/packages/Klyroo.Spreadsheet)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/klyroo/klyroo-spreadsheet/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/klyroo/klyroo-spreadsheet/blob/main/LICENSE) [![Docs](https://img.shields.io/badge/docs-spreadsheet.klyroo.xyz-14b8a6)](https://spreadsheet.klyroo.xyz/) [![Good first issues](https://img.shields.io/github/issues/Klyroo/klyroo-spreadsheet/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/Klyroo/klyroo-spreadsheet/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
 
-User files rarely match your model: the header is on row 3, a column is named differently, a status says "Gold" where you expect "pro". Klyroo.Spreadsheet puts the engine that deals with this in a headless package you can unit test, and adds a Blazor wizard on top of it. The engine runs anywhere .NET 11 runs, and the wizard runs in Blazor Web Apps and .NET MAUI Blazor Hybrid.
+[![The Klyroo.Spreadsheet playground: the five-step import wizard on a messy product CSV whose column names are on row 3, the schema rules on the left, the row issues below the wizard and the Razor code on the right](https://raw.githubusercontent.com/Klyroo/klyroo-spreadsheet/main/.github/assets/playground-light.png)](https://klyroo.xyz/playground/spreadsheet/)
+
+**[Documentation](https://spreadsheet.klyroo.xyz/)** · **[Open the playground](https://klyroo.xyz/playground/spreadsheet/)** · [Getting started](docs/getting-started.md) · [Guides](docs/guides.md) · [Contributing](CONTRIBUTING.md)
+
+User files rarely match your model: the header is on row 3, a column is named differently, a status says "Gold" where you expect "pro". Klyroo.Spreadsheet puts the engine that deals with this in a headless package you can unit test, and adds a Blazor wizard on top of it. The engine runs anywhere .NET 10 or .NET 11 runs, and the wizard runs in Blazor Web Apps and .NET MAUI Blazor Hybrid.
+
+## Why Klyroo.Spreadsheet
+
+A schema typed by your row class and one `SpreadsheetImporter` give you the import screen you would otherwise write from scratch, including the parts that decide whether users finish an import or give up:
+
+- **It finds the header where users left it.** The importer scans the first 20 rows of each sheet for the header row and compares headers ignoring case, accents, extra spaces, a trailing `*` and a trailing `(required)`, against the column label and the aliases you list, so a title row above the header or "Prix HT" instead of "Unit price" does not send the user back to edit the file.
+- **One answer fixes every row with the same unknown value.** A choice cell that matches no option ("Gold" when your list has `pro`) becomes a question the user answers once (map it, leave it empty, skip the rows or create the value), and the answer applies to every row that has that value.
+- **Users correct the data where they see the errors.** Each cell is parsed to its type and checked by your rules, and the review lets users edit a cell, leave rows out and filter by issue without touching the source file, so the person who has the data fixes it instead of exporting the file again.
+- **Refused rows stay in the wizard.** Importable rows go to your callback in batches, the rows your server refuses come back as errors on those rows, and a retry sends only them, so a partial failure never imports an accepted row twice.
+- **Files are read as untrusted input.** The `.xlsx` and `.xls` readers use the base class library only, refuse a workbook of more than 2,000,000 cells or 32 Mi (33,554,432) characters of text, and throw an `InvalidDataException` on a damaged file, and the template and invalid rows exports guard against CSV formula injection, so an upload endpoint does not need a third-party parser.
+- **The engine is plain C# you can test.** Everything the wizard does is a method of the importer, so you can unit test a schema with xUnit alone and build your own screen on the same state.
+
+The [playground](https://klyroo.xyz/playground/spreadsheet/) runs the real wizard in your browser on a bundled product file with a banner, French headers and bad rows (as CSV or as a two-sheet Excel workbook), or on a file of your own: switch the schema rules and watch the row issues, the typed rows and the Razor code follow.
+
+## What you can build
+
+| You want | Start with |
+| :--- | :--- |
+| A contact import that accepts exports with a title row and renamed headers | [Cope with banners, renamed headers and wrong sheets](docs/guides.md#cope-with-banners-renamed-headers-and-wrong-sheets) |
+| A catalog import where the values of the file map to your own codes | [Resolve unknown select values](docs/guides.md#resolve-unknown-select-values) |
+| A bulk edit that updates the records you already store instead of duplicating them | [Handle duplicates and existing records](docs/guides.md#handle-duplicates-and-existing-records) |
+| An import that saves rows through your API in batches and retries the refused ones | [Submit in batches and retry rejected rows](docs/guides.md#submit-in-batches-and-retry-rejected-rows) |
+| A monthly upload of the same export, mapped once and reused | [Remember a column mapping](docs/guides.md#remember-a-column-mapping) |
+| Rows pasted from Excel or Google Sheets instead of a file | [Let users paste rows in Blazor](docs/guides.md#let-users-paste-rows-in-blazor) |
+| Workbooks with several sheets, in `.xlsx` or legacy `.xls` | [Read an Excel file](docs/guides.md#read-an-excel-file) |
+| Unit tests of your schema and your import page | [Test an import](docs/guides.md#test-an-import) |
 
 ## Features
 
@@ -35,8 +65,8 @@ For native .NET MAUI apps without a `BlazorWebView`, the repository also include
 
 To use the library in an app:
 
-- **The .NET 11 SDK**, and an app that targets `net11.0`. The packages are prereleases, so every `dotnet add package` command needs `--prerelease`.
-- **`Klyroo.Spreadsheet.Core`** alone (the importer and the `.xlsx` reader) runs in any .NET 11 app, with no other dependency.
+- **The .NET 10 or .NET 11 SDK**, and an app that targets `net10.0` or `net11.0`. The packages are prereleases, so every `dotnet add package` command needs `--prerelease`.
+- **`Klyroo.Spreadsheet.Core`** alone (the importer and the `.xlsx` and `.xls` readers) runs in any .NET 10 or .NET 11 app. It has no package dependency on .NET 11, and brings `Microsoft.Extensions.Logging.Abstractions` on .NET 10.
 - **A Blazor app** for `Klyroo.Spreadsheet`: a Blazor Web App or a .NET MAUI Blazor Hybrid app. The wizard, including the file picker, needs an interactive render mode (Interactive Server, WebAssembly or Auto). In a WebAssembly or Auto app, register the services in the server project and in the `.Client` project.
 - **Klyroo.UI set up in the app.** `Klyroo.Spreadsheet` brings the Klyroo.UI package, and `AddKlyrooSpreadsheet()` registers its services, but the layout still needs the Klyroo.UI stylesheets in `<head>` and `<KlyApp>` around the body, as described in the [Klyroo.UI installation](https://github.com/klyroo/klyroo-ui#installation).
 - **A browser with the native popover API**, which Klyroo.UI uses: Chrome and Edge 114, Safari 17 or Firefox 125, or later. In a .NET MAUI app, that means iOS or Mac Catalyst 17, or an Android System WebView 114 or later.
@@ -115,7 +145,7 @@ public sealed class PriceRow
 
 The schema is typed by a row class. Each column is a property picked with a member expression, and its kind follows the property type: text for `string`, a number for `int`, `decimal` and the other numeric types, yes or no for `bool`, a date for `DateOnly`, `DateTime` and `DateTimeOffset`, and a choice for an enum or for any column with `Options`. A property that cannot hold an empty cell (`decimal`, `bool`, an enum) is required, so use `decimal?` when the cell may stay empty. The callbacks receive `SpreadsheetRow<PriceRow>`, which carries the parsed row in `Value`.
 
-In Blazor, give the same importer to `KlySpreadsheetImport`. Users choose or drop a CSV, TSV or `.xlsx` file on its first step, or paste rows copied from a spreadsheet:
+In Blazor, give the same importer to `KlySpreadsheetImport`. Users choose or drop a CSV, TSV, `.xlsx` or `.xls` file on its first step (the extensions of the schema's `Accept`, those four by default), or paste rows copied from a spreadsheet:
 
 ```razor
 @page "/prices/import"
@@ -159,8 +189,8 @@ In Blazor, give the same importer to `KlySpreadsheetImport`. Users choose or dro
 
 ## Compatibility
 
-- .NET 11 SDK.
-- `Klyroo.Spreadsheet.Core` targets `net11.0`, has no package dependencies and is marked `IsTrimmable` and `IsAotCompatible`.
+- .NET 10 and .NET 11: the packages target `net10.0` and `net11.0`, and building this repository needs the .NET 11 SDK (`global.json`).
+- `Klyroo.Spreadsheet.Core` has no package dependencies on `net11.0` (on `net10.0` it depends on `Microsoft.Extensions.Logging.Abstractions`) and is marked `IsTrimmable` and `IsAotCompatible`.
 - `Klyroo.Spreadsheet` needs an interactive render mode (Interactive Server, WebAssembly or Auto): the component handles events through Blazor, so under Static SSR it renders but does not respond.
 - `Klyroo.Spreadsheet` declares the `browser`, `ios`, `android`, `maccatalyst` and `windows` platforms for .NET MAUI Blazor Hybrid.
 - Delimited text (CSV, TSV, semicolon-separated), `.xlsx` workbooks and legacy `.xls` workbooks (Excel 97 to 2003) are read. Formulas are not evaluated, and password-protected or Excel 5.0/95 `.xls` files are refused.
@@ -184,8 +214,18 @@ Klyroo is a family of independent .NET libraries that compose. Each one has its 
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](https://github.com/klyroo/klyroo-spreadsheet/blob/main/CONTRIBUTING.md) before opening a pull request, and follow the
-[code of conduct](https://github.com/klyroo/klyroo-spreadsheet/blob/main/CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](https://github.com/klyroo/klyroo-spreadsheet/blob/main/SECURITY.md).
+Klyroo.Spreadsheet is built in the open, and a contribution of any size helps, from a typo in a guide to a new column type. A few places to start:
+
+- **Pick a [good first issue](https://github.com/Klyroo/klyroo-spreadsheet/issues?q=is%3Aopen+label%3A%22good+first+issue%22).** Each one names the files to touch and how to check the result, and you can ask questions on the issue itself.
+- **Review a translation.** Only the English and French texts of the wizard have been reviewed by a native speaker (`SpreadsheetLocales.ReviewedCodes`). If you read Arabic, Chinese, Dutch, German, Italian, Japanese, Portuguese (Portugal or Brazil), Russian or Spanish, a review of one file in `src/Klyroo.Spreadsheet/Localization` is a complete pull request.
+- **Bring the native MAUI wizard closer to the Blazor one.** The [Klyroo.Spreadsheet.Maui README](src/Klyroo.Spreadsheet.Maui/README.md) lists the differences: the locale sets of the Blazor wizard are not ported, and Escape does not cancel a cell edit, for example.
+- **Improve the documentation.** Every page of [spreadsheet.klyroo.xyz](https://spreadsheet.klyroo.xyz/) has an "Edit this page" link to its Markdown file in `docs/`, and a question in [Discussions](https://github.com/Klyroo/klyroo-spreadsheet/discussions) shows us where the docs fall short.
+
+[CONTRIBUTING.md](https://github.com/klyroo/klyroo-spreadsheet/blob/main/CONTRIBUTING.md) walks you from a fresh clone to an open pull request, with a map of the code. Please follow the [code of conduct](https://github.com/klyroo/klyroo-spreadsheet/blob/main/CODE_OF_CONDUCT.md), and report security issues privately as described in [SECURITY.md](https://github.com/klyroo/klyroo-spreadsheet/blob/main/SECURITY.md).
+
+The [contributor graph](https://github.com/Klyroo/klyroo-spreadsheet/graphs/contributors) lists everyone who has helped build Klyroo.Spreadsheet.
+
+[![Contributors to Klyroo.Spreadsheet](https://contrib.rocks/image?repo=Klyroo/klyroo-spreadsheet)](https://github.com/Klyroo/klyroo-spreadsheet/graphs/contributors)
 
 ## License
 

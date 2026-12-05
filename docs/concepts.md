@@ -10,7 +10,7 @@ Klyroo.Spreadsheet                 Blazor / .NET MAUI Blazor Hybrid
   AddKlyrooSpreadsheet()           registers Klyroo.UI services
         |
         v
-Klyroo.Spreadsheet.Core            plain C#, no UI, no package dependencies
+Klyroo.Spreadsheet.Core            plain C#, no UI
   SpreadsheetSchema<TRow>          what you expect, typed by your row class
   SpreadsheetImporter<TRow>        the state machine and the rules (base: SpreadsheetImporter)
   SpreadsheetRow<TRow>, ...Issue   what you read back
