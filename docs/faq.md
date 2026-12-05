@@ -65,7 +65,7 @@ The page is rendered with Static SSR. The component needs an interactive render 
 ## Questions
 
 **Can I use the engine without Blazor?**
-Yes. `Klyroo.Spreadsheet.Core` has no UI and no package dependencies, and the [getting started](getting-started.md) tutorial begins with a console program.
+Yes. `Klyroo.Spreadsheet.Core` has no UI, and no package dependencies on .NET 11 (on .NET 10 it brings `Microsoft.Extensions.Logging.Abstractions`), and the [getting started](getting-started.md) tutorial begins with a console program.
 
 **Can I build my own UI instead of `KlySpreadsheetImport`?**
 Yes. Everything the component displays comes from the importer's properties (`Fields`, `OpenQuestions`, `VisibleReviewRows`, `GetSteps()`) and everything it does is a method call on the importer. Subscribe to `Changed` to know when to redraw.

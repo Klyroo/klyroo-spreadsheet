@@ -4,8 +4,8 @@ What runs where. Everything below comes from the project files (`IsTrimmable`, `
 
 | | `Klyroo.Spreadsheet.Core` | `Klyroo.Spreadsheet` |
 | :--- | :--- | :--- |
-| Target framework | `net11.0` | `net11.0` (Razor class library) |
-| Package dependencies | none | `Klyroo.Spreadsheet.Core`, `Klyroo.UI` |
+| Target frameworks | `net10.0`, `net11.0` | `net10.0`, `net11.0` (Razor class library) |
+| Package dependencies | none on `net11.0`, `Microsoft.Extensions.Logging.Abstractions` on `net10.0` | `Klyroo.Spreadsheet.Core`, `Klyroo.UI` |
 | `IsTrimmable` | yes | yes |
 | `IsAotCompatible` | yes | not set |
 | `SupportedPlatform` | not declared | `browser`, `ios`, `android`, `maccatalyst`, `windows` |
