@@ -67,6 +67,7 @@ flowchart LR
 | `src/Klyroo.Spreadsheet/KlySpreadsheetImport.razor` | The Blazor wizard: the five steps, the review table and the row inspector. |
 | `src/Klyroo.Spreadsheet/SpreadsheetTexts.cs`, `Localization/` | Every user-visible text of the wizard, and one set per locale in `SpreadsheetLocales.*.cs`. |
 | `src/Klyroo.Spreadsheet/wwwroot` | The stylesheet and the download helper (`klyroo-spreadsheet.js`, plain readable source). |
+| `build/build-css.sh` | Regenerates `klyroo-spreadsheet.css` from the sources with the Tailwind CLI (see [The stylesheet](#the-stylesheet)). |
 | `src/Klyroo.Spreadsheet.Maui` | The native .NET MAUI wizard over `Klyroo.Spreadsheet.Core` and `Klyroo.UI.Maui`, one class per step in `Import/`. It needs the MAUI workload and is not in `Klyroo.Spreadsheet.slnx`. |
 | `tests/Klyroo.Spreadsheet.Tests` | xUnit tests of the engine and the readers (including hostile files), and bUnit tests of the component. |
 | `tests/Klyroo.Spreadsheet.Maui.Tests` | Tests of the native wizard on the plain `net11.0` target, with no device. |
@@ -102,6 +103,10 @@ iOS and Mac Catalyst are built on macOS only, and Windows on Windows. A change t
 ## Translations
 
 The wizard texts live in `SpreadsheetTexts` (English defaults) and in one file per locale in `src/Klyroo.Spreadsheet/Localization`, registered in `SpreadsheetLocales.Tables`. Every file except English and French starts with a comment that marks it as a draft for review. When a native speaker has reviewed a file, remove that comment and the "Needs review" of its summary, add its code to `SpreadsheetLocales.ReviewedCodes`, and update the expected list in `tests/Klyroo.Spreadsheet.Tests/LocalizationTests.cs`, which pins `ReviewedCodes` and checks that every table is complete.
+
+## The stylesheet
+
+`src/Klyroo.Spreadsheet/wwwroot/klyroo-spreadsheet.css` is generated: the Tailwind CSS v4 theme variables and the utility classes that the sources of `src/Klyroo.Spreadsheet` use, so an app needs no Tailwind build of its own. Do not edit it by hand. When your change adds or removes a utility class, run `build/build-css.sh` and commit the stylesheet with the change. The script compiles with the Tailwind CLI 4.3.5 that the Klyroo.UI build caches under `~/.klyroo/tailwind/` (building the documentation site fetches it), and its header explains how to point it at another binary. The one rule written by hand, which hides the text of the polite live region, is part of the script, so a rebuild keeps it.
 
 ## Documentation site
 
