@@ -1,0 +1,73 @@
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Klyroo.Spreadsheet.Tests;
+
+public sealed class ReviewAccessibilityTests : BunitContext
+{
+    public ReviewAccessibilityTests()
+    {
+        Services.AddKlyrooSpreadsheet();
+    }
+
+    private static SpreadsheetImporter<ImportRow> ReviewOf(string text)
+    {
+        var importer = new SpreadsheetImporter<ImportRow>(SpreadsheetSchema.For<ImportRow>(s =>
+        {
+            s.Column(r => r.Name, c => c.Key("name").Label("Name").Required());
+            s.Column(r => r.Age, c => c.Key("age").Label("Age"));
+        }));
+        importer.LoadText(text, "people.csv");
+        importer.NextStep();
+        return importer;
+    }
+
+    private static string? ReferenceId(AngleSharp.Dom.IElement element) => element.GetAttribute("blazor:elementReference");
+
+    [Fact]
+    public void Opening_a_cell_moves_the_focus_into_its_editor()
+    {
+        var importer = ReviewOf("Name;Age\nAda;36");
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+
+        cut.Find("[data-slot=spreadsheet-cell][data-field=age] [data-slot=spreadsheet-cell-trigger]").Click();
+
+        var focus = JSInterop.VerifyFocusAsyncInvoke();
+        Assert.Equal(ReferenceId(cut.Find("[data-slot=spreadsheet-cell-editor]")), ((ElementReference)focus.Arguments[0]!).Id);
+    }
+
+    [Theory]
+    [InlineData("Enter", "40")]
+    [InlineData("Escape", "36")]
+    public void Enter_and_Escape_give_the_focus_back_to_the_cell(string key, string expectedAge)
+    {
+        var importer = ReviewOf("Name;Age\nAda;36");
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+        cut.Find("[data-slot=spreadsheet-cell][data-field=age] [data-slot=spreadsheet-cell-trigger]").Click();
+
+        cut.Find("[data-slot=spreadsheet-cell-editor]").Input("40");
+        cut.Find("[data-slot=spreadsheet-cell-editor]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = key });
+
+        Assert.Empty(cut.FindAll("[data-slot=spreadsheet-cell-editor]"));
+        Assert.Equal(int.Parse(expectedAge, System.Globalization.CultureInfo.InvariantCulture), importer.Value(0).Age);
+        var focus = JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
+        var trigger = cut.Find("[data-slot=spreadsheet-cell][data-field=age] [data-slot=spreadsheet-cell-trigger]");
+        Assert.Equal(ReferenceId(trigger), ((ElementReference)focus[1].Arguments[0]!).Id);
+    }
+
+    [Fact]
+    public void A_click_elsewhere_commits_without_taking_the_focus_back()
+    {
+        var importer = ReviewOf("Name;Age\nAda;36");
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+        cut.Find("[data-slot=spreadsheet-cell][data-field=age] [data-slot=spreadsheet-cell-trigger]").Click();
+
+        cut.Find("[data-slot=spreadsheet-cell-editor]").Input("41");
+        cut.Find("[data-slot=spreadsheet-cell-editor]").Blur();
+
+        Assert.Equal(41, importer.Value(0).Age);
+        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1);
+    }
+}

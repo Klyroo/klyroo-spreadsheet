@@ -788,6 +788,7 @@
                                             @if (isEditing)
                                             {
                                                 <input type="text"
+                                                       @ref="_cellEditor"
                                                        value="@_editingText"
                                                        aria-label="@T.EditCell(f.Column.EffectiveLabel)"
                                                        class="h-7 w-full rounded border border-(--klyroo-primary-text) bg-(--klyroo-bg) px-2 text-xs"
@@ -799,6 +800,7 @@
                                             else
                                             {
                                                 <button type="button"
+                                                        @ref="_cellTriggers[(row.Index, f.Column.Key)]"
                                                         disabled="@(isDiscarded || isAccepted || Importer.SubmitStatus == SpreadsheetSubmitStatus.Running || !f.Column.Editable)"
                                                         class="flex w-full items-center justify-between gap-1 text-start @(cell?.Issue is not null ? "text-(--klyroo-error-text) font-semibold" : "text-(--klyroo-text)")"
                                                         title="@(cell?.Issue is { } cellIssue ? T.ResolveIssue(cellIssue) : null)"
@@ -1165,6 +1167,7 @@
     {
         _editingCell = (rowIndex, fieldKey);
         _editingText = currentText;
+        _focusCellEditor = true;
     }
 
     private void CommitCellEdit(int rowIndex, string fieldKey)
@@ -1178,11 +1181,52 @@
     {
         if (e.Key == "Escape")
         {
+            if (_editingCell != (rowIndex, fieldKey)) return;
             _editingCell = null;
+            _focusCellTrigger = (rowIndex, fieldKey);
         }
-        else if (e.Key is "Enter" or "Tab")
+        else if (e.Key == "Enter")
         {
             CommitCellEdit(rowIndex, fieldKey);
+            _focusCellTrigger = (rowIndex, fieldKey);
+        }
+        else if (e.Key == "Tab")
+        {
+            // The browser moves the focus to the next control itself.
+            CommitCellEdit(rowIndex, fieldKey);
+        }
+    }
+
+    // The editor replaces the cell's button, so it takes the focus when it opens; Enter and Escape give the focus back to the button,
+    // which would otherwise fall to the page. A blur (a click elsewhere) leaves the focus where the user put it.
+    private ElementReference _cellEditor;
+    private readonly Dictionary<(int RowIndex, string FieldKey), ElementReference> _cellTriggers = [];
+    private bool _focusCellEditor;
+    private (int RowIndex, string FieldKey)? _focusCellTrigger;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusCellEditor && _editingCell is not null)
+        {
+            _focusCellEditor = false;
+            await FocusAsync(_cellEditor);
+        }
+        else if (_focusCellTrigger is { } cell && _editingCell is null)
+        {
+            _focusCellTrigger = null;
+            if (_cellTriggers.TryGetValue(cell, out var trigger)) await FocusAsync(trigger);
+        }
+    }
+
+    private static async Task FocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            // The element left the page, or the circuit is gone: there is nothing left to focus.
         }
     }
 
