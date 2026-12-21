@@ -799,15 +799,7 @@
                                         <td class="px-3 py-1.5" data-slot="spreadsheet-cell" data-field="@f.Column.Key" data-edited="@(cell?.Edited == true ? "true" : null)">
                                             @if (isEditing)
                                             {
-                                                <input type="text"
-                                                       @ref="_cellEditor"
-                                                       value="@_editingText"
-                                                       aria-label="@T.EditCell(f.Column.EffectiveLabel)"
-                                                       class="h-7 w-full rounded border border-(--klyroo-primary-text) bg-(--klyroo-bg) px-2 text-xs"
-                                                       data-slot="spreadsheet-cell-editor"
-                                                       @oninput="@(e => _editingText = e.Value?.ToString() ?? "")"
-                                                       @onkeydown="@(e => OnCellEditorKeyDown(e, row.Index, f.Column.Key))"
-                                                       @onblur="@(() => CommitCellEdit(row.Index, f.Column.Key))" />
+                                                @RenderCellEditor(row.Index, f.Column.Key, f.Column.EffectiveLabel)
                                             }
                                             else
                                             {
@@ -1180,55 +1172,49 @@
     private string IssueFieldLabel(string? field) =>
         field is null ? T.WholeRow : Importer.Fields.FirstOrDefault(f => f.Column.Key == field)?.Column.EffectiveLabel ?? field;
 
+    // A component of its own, so that a keystroke does not render the review table again. It is internal, which Razor markup
+    // cannot name, hence the render tree.
+    private RenderFragment RenderCellEditor(int rowIndex, string fieldKey, string label) => builder =>
+    {
+        builder.OpenComponent<SpreadsheetCellEditor>(0);
+        builder.AddComponentParameter(1, nameof(SpreadsheetCellEditor.Text), _editingText);
+        builder.AddComponentParameter(2, nameof(SpreadsheetCellEditor.Label), T.EditCell(label));
+        builder.AddComponentParameter(3, nameof(SpreadsheetCellEditor.OnCommit),
+            EventCallback.Factory.Create<(string Text, bool Refocus)>(this, r => CommitCellEdit(rowIndex, fieldKey, r.Text, r.Refocus)));
+        builder.AddComponentParameter(4, nameof(SpreadsheetCellEditor.OnCancel), EventCallback.Factory.Create(this, () => CancelCellEdit(rowIndex, fieldKey)));
+        builder.CloseComponent();
+    };
+
     private void StartCellEdit(int rowIndex, string fieldKey, string currentText)
     {
         _editingCell = (rowIndex, fieldKey);
         _editingText = currentText;
-        _focusCellEditor = true;
     }
 
-    private void CommitCellEdit(int rowIndex, string fieldKey)
+    // Enter, Tab and blur. The first of them closes the editor: a blur that follows Enter finds it closed.
+    private void CommitCellEdit(int rowIndex, string fieldKey, string text, bool refocus)
     {
         if (_editingCell != (rowIndex, fieldKey)) return;
         _editingCell = null;
-        Importer.EditCell(rowIndex, fieldKey, _editingText);
+        Importer.EditCell(rowIndex, fieldKey, text);
+        if (refocus) _focusCellTrigger = (rowIndex, fieldKey);
     }
 
-    private void OnCellEditorKeyDown(KeyboardEventArgs e, int rowIndex, string fieldKey)
+    private void CancelCellEdit(int rowIndex, string fieldKey)
     {
-        if (e.Key == "Escape")
-        {
-            if (_editingCell != (rowIndex, fieldKey)) return;
-            _editingCell = null;
-            _focusCellTrigger = (rowIndex, fieldKey);
-        }
-        else if (e.Key == "Enter")
-        {
-            CommitCellEdit(rowIndex, fieldKey);
-            _focusCellTrigger = (rowIndex, fieldKey);
-        }
-        else if (e.Key == "Tab")
-        {
-            // The browser moves the focus to the next control itself.
-            CommitCellEdit(rowIndex, fieldKey);
-        }
+        if (_editingCell != (rowIndex, fieldKey)) return;
+        _editingCell = null;
+        _focusCellTrigger = (rowIndex, fieldKey);
     }
 
-    // The editor replaces the cell's button, so it takes the focus when it opens; Enter and Escape give the focus back to the button,
-    // which would otherwise fall to the page. A blur (a click elsewhere) leaves the focus where the user put it.
-    private ElementReference _cellEditor;
+    // The editor replaces the cell's button and takes the focus when it opens (SpreadsheetCellEditor); Enter and Escape give the focus
+    // back to the button, which would otherwise fall to the page. Tab and a blur (a click elsewhere) leave the focus where the user put it.
     private readonly Dictionary<(int RowIndex, string FieldKey), ElementReference> _cellTriggers = [];
-    private bool _focusCellEditor;
     private (int RowIndex, string FieldKey)? _focusCellTrigger;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focusCellEditor && _editingCell is not null)
-        {
-            _focusCellEditor = false;
-            await FocusAsync(_cellEditor);
-        }
-        else if (_focusCellTrigger is { } cell && _editingCell is null)
+        if (_focusCellTrigger is { } cell && _editingCell is null)
         {
             _focusCellTrigger = null;
             if (_cellTriggers.TryGetValue(cell, out var trigger)) await FocusAsync(trigger);
