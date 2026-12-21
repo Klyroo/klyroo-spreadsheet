@@ -762,6 +762,7 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-(--klyroo-border)">
+                            @{ ForgetCellTriggersOfOtherRows(); }
                             @foreach (var row in Importer.ReviewPageRows)
                             {
                                 var isDiscarded = row.DiscardReason is not null;
@@ -1223,6 +1224,19 @@
     // The editor replaces the cell's button and takes the focus when it opens (SpreadsheetCellEditor); Enter and Escape give the focus
     // back to the button, which would otherwise fall to the page. Tab and a blur (a click elsewhere) leave the focus where the user put it.
     private readonly Dictionary<(int RowIndex, string FieldKey), ElementReference> _cellTriggers = [];
+    private IReadOnlyList<SpreadsheetRow>? _cellTriggerRows;
+
+    // A button records its reference when it is inserted, not when it is kept with other values (the rows have no @key), and the one
+    // that matters, the button of the cell just edited, is inserted again when its editor closes. So when the rows shown change (another
+    // page, a filter, an edit), the references recorded before are dropped: the dictionary holds at most one page, not every button
+    // rendered since the component opened.
+    private void ForgetCellTriggersOfOtherRows()
+    {
+        var rows = Importer.ReviewPageRows;
+        if (ReferenceEquals(rows, _cellTriggerRows)) return;
+        _cellTriggerRows = rows;
+        _cellTriggers.Clear();
+    }
     private (int RowIndex, string FieldKey)? _focusCellTrigger;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -118,4 +120,34 @@ public sealed class ReviewAccessibilityTests : BunitContext
             if (code != "en") Assert.NotEqual(SpreadsheetLocales.En.ReviewFilters, texts.ReviewFilters);
         }
     }
+
+    // The component keeps a reference to each cell button it rendered, to give the focus back after an edit. Moving through the
+    // pages must not pile them up: it keeps those of the page shown.
+    private static int CellReferences(IRenderedComponent<KlySpreadsheetImport> cut) =>
+        ((ICollection)typeof(KlySpreadsheetImport).GetField("_cellTriggers", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(cut.Instance)!).Count;
+
+    [Fact]
+    public void Moving_through_the_pages_keeps_the_references_of_one_page_and_the_focus_still_comes_back()
+    {
+        var importer = ReviewOf("Name;Age\n" + string.Join('\n', Enumerable.Range(0, 120).Select(i => $"P{i};{i}")));
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+        var perPage = importer.ReviewPageSize * importer.Fields.Count;
+        Assert.Equal(perPage, CellReferences(cut));
+
+        cut.Find("[data-slot=spreadsheet-pager-last]").Click();       // 20 rows
+        cut.Find("[data-slot=spreadsheet-pager-prev]").Click();       // 50 rows again, 30 of them new buttons
+        cut.Find("[data-slot=spreadsheet-pager-first]").Click();
+
+        Assert.InRange(CellReferences(cut), 0, perPage);
+
+        cut.Find("[data-slot=spreadsheet-pager-next]").Click();
+        cut.Find(AgeOfRow(60)).Click();
+        cut.Find("[data-slot=spreadsheet-cell-editor]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" });
+
+        var focus = JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
+        Assert.Equal(ReferenceId(cut.Find(AgeOfRow(60))), ((ElementReference)focus[1].Arguments[0]!).Id);
+        Assert.InRange(CellReferences(cut), 0, perPage);
+    }
+
+    private static string AgeOfRow(int index) => $"[data-slot=spreadsheet-row][data-index='{index}'] [data-slot=spreadsheet-cell][data-field=age] [data-slot=spreadsheet-cell-trigger]";
 }
