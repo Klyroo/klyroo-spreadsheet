@@ -647,7 +647,8 @@
 
             @* Toolbar *@
             <div class="flex flex-wrap items-center justify-between gap-2" data-slot="spreadsheet-toolbar">
-                <div class="flex items-center gap-1" role="tablist">
+                @* Filters of one table, not tabs with their own panels: toggle buttons, as KlyToggleGroup renders them. *@
+                <div class="flex items-center gap-1" role="group">
                     @foreach (var tab in Enum.GetValues<SpreadsheetReviewTab>())
                     {
                         var active = Importer.ReviewTab == tab;
@@ -658,7 +659,7 @@
                             SpreadsheetReviewTab.Discarded => T.TabDiscarded(Importer.DiscardedRows.Count),
                             _ => T.TabAll(Importer.AllRows.Count),
                         };
-                        <button type="button" role="tab" aria-selected="@(active ? "true" : "false")"
+                        <button type="button" aria-pressed="@(active ? "true" : "false")"
                                 class="rounded-(--klyroo-radius) px-2.5 py-1 text-xs font-semibold @(active ? "bg-(--klyroo-bg-muted) text-(--klyroo-text-highlighted)" : "text-(--klyroo-text-muted) hover:text-(--klyroo-text)")"
                                 data-slot="spreadsheet-review-tab"
                                 data-tab="@tab.ToString().ToLowerInvariant()"

@@ -85,4 +85,20 @@ public sealed class ReviewAccessibilityTests : BunitContext
         Assert.Equal(trigger.GetAttribute("title"), hidden.TextContent);
         Assert.Null(cut.Find("[data-slot=spreadsheet-cell][data-field=name] [data-slot=spreadsheet-cell-trigger]").QuerySelector("[data-slot=spreadsheet-cell-issue]"));
     }
+
+    [Fact]
+    public void The_review_filters_are_toggle_buttons_and_not_tabs_without_panels()
+    {
+        var importer = ReviewOf("Name;Age\nAda;36\nGrace;x");
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+
+        Assert.Empty(cut.FindAll("[role=tablist], [role=tab]"));
+        var tabs = cut.FindAll("[data-slot=spreadsheet-review-tab]");
+        Assert.Equal(["true", "false", "false", "false"], tabs.Select(t => t.GetAttribute("aria-pressed")));
+
+        cut.Find("[data-slot=spreadsheet-review-tab][data-tab=invalid]").Click();
+
+        Assert.Equal("true", cut.Find("[data-slot=spreadsheet-review-tab][data-tab=invalid]").GetAttribute("aria-pressed"));
+        Assert.Equal("false", cut.Find("[data-slot=spreadsheet-review-tab][data-tab=all]").GetAttribute("aria-pressed"));
+    }
 }
