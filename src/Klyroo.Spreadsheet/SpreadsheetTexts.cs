@@ -97,8 +97,11 @@ public sealed record SpreadsheetTexts
     /// <summary>The row limit shown under the drop zone, given the limit (<c>"up to 10,000 rows"</c>).</summary>
     public Func<int, string> UpToRows { get; init; } = n => $"up to {SpreadsheetLocales.Grouped(n, ",")} rows";
 
-    /// <summary>The error for a file over <c>MaxFileSize</c>, given the limit in megabytes (<c>"The file is larger than 10 MB."</c>).</summary>
+    /// <summary>The error for a file over <c>MaxFileSize</c>, given the limit in megabytes, when it is a whole number of them (<c>"The file is larger than 10 MB."</c>).</summary>
     public Func<int, string> FileTooLarge { get; init; } = n => $"The file is larger than {n} MB.";
+
+    /// <summary>The error for a file over <c>MaxFileSize</c>, given the limit in kilobytes, when it is not a whole number of megabytes (<c>"The file is larger than 500 KB."</c>).</summary>
+    public Func<int, string> FileTooLargeKilobytes { get; init; } = n => $"The file is larger than {SpreadsheetLocales.Grouped(n, ",")} KB.";
 
     /// <summary>The heading of the paste area (<c>"Or paste rows copied from a spreadsheet"</c>).</summary>
     public string PasteSummary { get; init; } = "Or paste rows copied from a spreadsheet";

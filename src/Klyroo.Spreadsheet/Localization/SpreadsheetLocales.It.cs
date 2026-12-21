@@ -29,6 +29,7 @@ public static partial class SpreadsheetLocales
         ChooseFileLabel = "Scegli un file da importare",
         UpToRows = n => $"fino a {Grouped(n, ".")} righe",
         FileTooLarge = n => $"Il file supera {n} MB.",
+        FileTooLargeKilobytes = n => $"Il file supera {Grouped(n, ".")} KB.",
         PasteSummary = "Oppure incolla righe copiate da un foglio di calcolo",
         PasteLabel = "Righe da importare",
         PastePlaceholder = "Incolla qui le righe, prima la riga di intestazione",

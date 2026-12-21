@@ -29,6 +29,7 @@ public static partial class SpreadsheetLocales
         ChooseFileLabel = "Выбрать файл для импорта",
         UpToRows = n => $"до {Grouped(n, " ")} {RussianPlural(n, "строки", "строк", "строк")}",
         FileTooLarge = n => $"Файл больше {n} МБ.",
+        FileTooLargeKilobytes = n => $"Файл больше {Grouped(n, " ")} КБ.",
         PasteSummary = "Или вставьте строки, скопированные из электронной таблицы",
         PasteLabel = "Строки для импорта",
         PastePlaceholder = "Вставьте строки сюда, начиная со строки заголовков",

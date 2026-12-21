@@ -29,6 +29,7 @@ public static partial class SpreadsheetLocales
         ChooseFileLabel = "Kies een bestand om te importeren",
         UpToRows = n => $"tot {Grouped(n, ".")} rijen",
         FileTooLarge = n => $"Het bestand is groter dan {n} MB.",
+        FileTooLargeKilobytes = n => $"Het bestand is groter dan {Grouped(n, ".")} KB.",
         PasteSummary = "Of plak rijen die uit een spreadsheet zijn gekopieerd",
         PasteLabel = "Te importeren rijen",
         PastePlaceholder = "Plak de rijen hier, kopregel eerst",

@@ -614,7 +614,7 @@ public abstract partial class SpreadsheetImporter
         var length = LengthHint(content);
         if (length > maxBytes && content.CanSeek)
         {
-            throw new InvalidDataException($"The file is larger than {maxBytes / (1024 * 1024)} MB.");
+            throw new InvalidDataException($"The file is larger than {SizeText(maxBytes)}.");
         }
         using var buffer = new MemoryStream((int)Math.Min(Math.Clamp(length, 0, maxBytes), Array.MaxLength));
         var chunk = new byte[81920];
@@ -623,7 +623,7 @@ public abstract partial class SpreadsheetImporter
         {
             if (buffer.Length + read > maxBytes)
             {
-                throw new InvalidDataException($"The file is larger than {maxBytes / (1024 * 1024)} MB.");
+                throw new InvalidDataException($"The file is larger than {SizeText(maxBytes)}.");
             }
             buffer.Write(chunk, 0, read);
         }
@@ -663,6 +663,11 @@ public abstract partial class SpreadsheetImporter
         }
         LoadText(Decode(Content(buffer)), fileName);
     }
+
+    // A size in megabytes when it is a whole number of them, otherwise in kilobytes (at least 1): "10 MB", "500 KB", "1,536 KB".
+    internal static string SizeText(long bytes) => bytes > 0 && bytes % (1024 * 1024) == 0
+        ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024 * 1024)} MB")
+        : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(1, (long)Math.Round(bytes / 1024.0)):N0} KB");
 
     private static long LengthHint(Stream content)
     {

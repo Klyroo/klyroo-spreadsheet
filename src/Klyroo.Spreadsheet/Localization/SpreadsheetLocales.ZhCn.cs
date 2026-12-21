@@ -29,6 +29,7 @@ public static partial class SpreadsheetLocales
         ChooseFileLabel = "选择要导入的文件",
         UpToRows = n => $"最多 {Grouped(n, ",")} 行",
         FileTooLarge = n => $"文件超过 {n} MB。",
+        FileTooLargeKilobytes = n => $"文件超过 {Grouped(n, ",")} KB。",
         PasteSummary = "或粘贴从电子表格复制的行",
         PasteLabel = "要导入的行",
         PastePlaceholder = "在此粘贴行，首行为标题行",

@@ -29,6 +29,7 @@ public static partial class SpreadsheetLocales
         ChooseFileLabel = "اختر ملفًا للاستيراد",
         UpToRows = n => $"حتى {Grouped(n, ",")} {ArabicPlural(n, "صف", "صفوف")}",
         FileTooLarge = n => $"حجم الملف أكبر من {n} ميغابايت.",
+        FileTooLargeKilobytes = n => $"حجم الملف أكبر من {Grouped(n, ",")} كيلوبايت.",
         PasteSummary = "أو الصق صفوفًا منسوخة من جدول بيانات",
         PasteLabel = "الصفوف المراد استيرادها",
         PastePlaceholder = "الصق الصفوف هنا، بدءًا بصف العناوين",

@@ -1108,7 +1108,8 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `ExpectedColumns` (init) | `string` | The label above the columns the schema expects (`"Expected columns:"`). |
 | `FileReadFailed` (init) | `string` | The error shown when the file the user chose could not be read from the browser (`"The file could not be read"`). A file that is not a valid workbook has its own message, written by the library. |
 | `FileSummary` (init) | `Func<int, int, int, string>` | The summary of the loaded file, given the number of rows, the number of sheets and the row number of the header (`"120 rows · 2 sheets · Column names on row 1"`). |
-| `FileTooLarge` (init) | `Func<int, string>` | The error for a file over `MaxFileSize`, given the limit in megabytes (`"The file is larger than 10 MB."`). |
+| `FileTooLarge` (init) | `Func<int, string>` | The error for a file over `MaxFileSize`, given the limit in megabytes, when it is a whole number of them (`"The file is larger than 10 MB."`). |
+| `FileTooLargeKilobytes` (init) | `Func<int, string>` | The error for a file over `MaxFileSize`, given the limit in kilobytes, when it is not a whole number of megabytes (`"The file is larger than 500 KB."`). |
 | `FirstPage` (init) | `string` | The accessible name of the first page button (`"First page"`). |
 | `Import` (init) | `string` | The heading of the wizard when you set no `Title` (`"Import"`). |
 | `ImportAnotherFile` (init) | `string` | The button shown once the import is done (`"Import another file"`). |

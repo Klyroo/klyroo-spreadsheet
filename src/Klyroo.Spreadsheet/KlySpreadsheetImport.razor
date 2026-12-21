@@ -1061,6 +1061,11 @@
         }
     }
 
+    // In megabytes when the limit is a whole number of them, otherwise in kilobytes: a limit of 500 KB used to read "0 MB".
+    private string FileTooLargeText() => MaxFileSize > 0 && MaxFileSize % (1024 * 1024) == 0
+        ? T.FileTooLarge((int)Math.Min(MaxFileSize / (1024 * 1024), int.MaxValue))
+        : T.FileTooLargeKilobytes((int)Math.Clamp(Math.Round(MaxFileSize / 1024.0), 1, int.MaxValue));
+
     private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
     {
         _fileError = null;
@@ -1071,7 +1076,7 @@
             var file = e.File;
             if (file.Size > MaxFileSize)
             {
-                _fileError = T.FileTooLarge((int)(MaxFileSize / (1024 * 1024)));
+                _fileError = FileTooLargeText();
                 return;
             }
             await using var stream = file.OpenReadStream(MaxFileSize);

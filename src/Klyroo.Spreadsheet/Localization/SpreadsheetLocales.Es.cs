@@ -29,6 +29,7 @@ public static partial class SpreadsheetLocales
         ChooseFileLabel = "Elegir un archivo para importar",
         UpToRows = n => $"hasta {Grouped(n, ".")} filas",
         FileTooLarge = n => $"El archivo supera los {n} MB.",
+        FileTooLargeKilobytes = n => $"El archivo supera los {Grouped(n, ".")} KB.",
         PasteSummary = "O pega filas copiadas de una hoja de cálculo",
         PasteLabel = "Filas que importar",
         PastePlaceholder = "Pega aquí las filas, con la fila de encabezados primero",

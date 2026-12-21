@@ -29,6 +29,7 @@ public static partial class SpreadsheetLocales
         ChooseFileLabel = "インポートするファイルを選択",
         UpToRows = n => $"最大{Grouped(n, ",")}行",
         FileTooLarge = n => $"ファイルが {n} MB を超えています。",
+        FileTooLargeKilobytes = n => $"ファイルが {Grouped(n, ",")} KB を超えています。",
         PasteSummary = "またはスプレッドシートからコピーした行を貼り付け",
         PasteLabel = "インポートする行",
         PastePlaceholder = "ここに行を貼り付けてください(先頭は見出し行)",
