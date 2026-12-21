@@ -67,6 +67,29 @@ public sealed class XlsxHostileFileTests
         Assert.Equal("last", row[^1]);
     }
 
+    [Fact]
+    public void Sheets_that_all_point_at_the_same_part_cannot_multiply_the_bytes_read()
+    {
+        // 200 sheets share one part of about 9 KB: every part fits the 16 KB part budget, but reading the same part 200 times must not be free.
+        var sheets = string.Concat(Enumerable.Range(1, 200).Select(i => $"<sheet name=\"S{i}\" sheetId=\"{i}\" r:id=\"rId1\"/>"));
+        var workbook = Workbook.Replace("<sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/>", sheets, StringComparison.Ordinal);
+        var padding = string.Concat(Enumerable.Repeat("<row/>", 1500));
+        using var file = Xlsx(("xl/workbook.xml", workbook), ("xl/_rels/workbook.xml.rels", Relationships), ("xl/worksheets/sheet1.xml", Sheet("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>x</t></is></c></row>" + padding)));
+
+        var error = Assert.Throws<InvalidDataException>(() => SpreadsheetXlsxReader.Read(file, "loop.xlsx", maxPartLength: 16384));
+        Assert.Contains("too large", error.Message);
+    }
+
+    [Fact]
+    public void A_workbook_of_several_ordinary_sheets_is_still_read()
+    {
+        var sheets = string.Concat(Enumerable.Range(1, 3).Select(i => $"<sheet name=\"S{i}\" sheetId=\"{i}\" r:id=\"rId1\"/>"));
+        var workbook = Workbook.Replace("<sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/>", sheets, StringComparison.Ordinal);
+        using var file = Xlsx(("xl/workbook.xml", workbook), ("xl/_rels/workbook.xml.rels", Relationships), ("xl/worksheets/sheet1.xml", Sheet("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>x</t></is></c></row>")));
+
+        Assert.Equal(3, SpreadsheetXlsxReader.Read(file, "three.xlsx", maxPartLength: 16384).Sheets.Count);
+    }
+
     internal static MemoryStream Xlsx(params (string Path, string Content)[] parts)
     {
         var ms = new MemoryStream();

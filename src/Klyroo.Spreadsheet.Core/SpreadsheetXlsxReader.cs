@@ -15,7 +15,7 @@ namespace Klyroo.Spreadsheet;
 /// </summary>
 public static class SpreadsheetXlsxReader
 {
-    /// <summary>The largest uncompressed size of one part of the file, 256 MB, beyond which the file is refused.</summary>
+    /// <summary>The largest uncompressed size of one part of the file, 256 MB, beyond which the file is refused. The parts read together may hold twice that.</summary>
     public const long MaxPartLength = 256L * 1024 * 1024;
 
     // The last column of a worksheet, XFD.
@@ -28,7 +28,7 @@ public static class SpreadsheetXlsxReader
     /// <param name="fileName">The file name, kept as <see cref="SpreadsheetWorkbook.Name"/>.</param>
     /// <returns>The workbook, with <see cref="SpreadsheetWorkbook.InvariantNumbers"/> set.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidDataException">The content is not an <c>.xlsx</c> workbook (a damaged archive, or a part that is not well-formed XML or declares a document type), or a part is larger than <see cref="MaxPartLength"/>.</exception>
+    /// <exception cref="InvalidDataException">The content is not an <c>.xlsx</c> workbook (a damaged archive, or a part that is not well-formed XML or declares a document type), a part is larger than <see cref="MaxPartLength"/>, or the parts read together are larger than twice that.</exception>
     public static SpreadsheetWorkbook Read(Stream stream, string fileName) => Read(stream, fileName, MaxPartLength);
 
     internal static SpreadsheetWorkbook Read(Stream stream, string fileName, long maxPartLength)
@@ -59,12 +59,15 @@ public static class SpreadsheetXlsxReader
 
         using (zip)
         {
+            // Each part is bounded, and so are all of them together: several sheets of the workbook may name the same part, which would
+            // otherwise be decompressed and parsed once per sheet.
+            var limits = new PartLimits(maxPartLength, 2 * maxPartLength);
             var workbook = Entry(zip, "xl/workbook.xml", maxPartLength) ?? throw new InvalidDataException("The file is not an .xlsx workbook: xl/workbook.xml is missing.");
-            var (sheetRefs, date1904) = ReadWorkbook(workbook, maxPartLength);
-            var targets = ReadRelationships(Entry(zip, "xl/_rels/workbook.xml.rels", maxPartLength), maxPartLength);
+            var (sheetRefs, date1904) = ReadWorkbook(workbook, limits);
+            var targets = ReadRelationships(Entry(zip, "xl/_rels/workbook.xml.rels", maxPartLength), limits);
             var budget = new SpreadsheetReadBudget();
-            var sharedStrings = ReadSharedStrings(Entry(zip, "xl/sharedStrings.xml", maxPartLength), budget, maxPartLength);
-            var dateStyles = ReadDateStyles(Entry(zip, "xl/styles.xml", maxPartLength), maxPartLength);
+            var sharedStrings = ReadSharedStrings(Entry(zip, "xl/sharedStrings.xml", maxPartLength), budget, limits);
+            var dateStyles = ReadDateStyles(Entry(zip, "xl/styles.xml", maxPartLength), limits);
 
             var sheets = new List<SpreadsheetSheet>();
             foreach (var (name, relId) in sheetRefs)
@@ -73,7 +76,7 @@ public static class SpreadsheetXlsxReader
                 var path = target.StartsWith('/') ? target.TrimStart('/') : "xl/" + target;
                 var part = Entry(zip, path, maxPartLength);
                 if (part is null || !path.Contains("worksheets/", StringComparison.OrdinalIgnoreCase)) continue;
-                sheets.Add(ReadSheet(part, name, sharedStrings, dateStyles, date1904, budget, maxPartLength));
+                sheets.Add(ReadSheet(part, name, sharedStrings, dateStyles, date1904, budget, limits));
             }
             if (sheets.Count == 0) throw new InvalidDataException("The workbook has no worksheet.");
             return new SpreadsheetWorkbook(fileName, sheets) { InvariantNumbers = true };
@@ -90,8 +93,25 @@ public static class SpreadsheetXlsxReader
         return entry;
     }
 
-    private static XmlReader Open(ZipArchiveEntry entry, long maxPartLength) =>
-        XmlReader.Create(new BoundedReadStream(entry.Open(), maxPartLength, entry.FullName), new XmlReaderSettings
+    // The byte budgets of one read: per part, and for every part read, counted again when a part is read twice.
+    private sealed class PartLimits(long maxPartLength, long maxTotalLength)
+    {
+        private long _total;
+
+        internal long MaxPartLength { get; } = maxPartLength;
+
+        internal void Spend(int bytes)
+        {
+            _total += bytes;
+            if (_total > maxTotalLength)
+            {
+                throw new InvalidDataException("The workbook is too large: its parts hold too many bytes once decompressed.");
+            }
+        }
+    }
+
+    private static XmlReader Open(ZipArchiveEntry entry, PartLimits limits) =>
+        XmlReader.Create(new BoundedReadStream(entry.Open(), limits.MaxPartLength, entry.FullName, limits.Spend), new XmlReaderSettings
         {
             CloseInput = true,
             DtdProcessing = DtdProcessing.Prohibit,
@@ -100,11 +120,11 @@ public static class SpreadsheetXlsxReader
             IgnoreWhitespace = false,
         });
 
-    private static (List<(string Name, string RelId)> Sheets, bool Date1904) ReadWorkbook(ZipArchiveEntry entry, long maxPartLength)
+    private static (List<(string Name, string RelId)> Sheets, bool Date1904) ReadWorkbook(ZipArchiveEntry entry, PartLimits limits)
     {
         var sheets = new List<(string, string)>();
         var date1904 = false;
-        using var xml = Open(entry, maxPartLength);
+        using var xml = Open(entry, limits);
         while (xml.Read())
         {
             if (xml.NodeType != XmlNodeType.Element) continue;
@@ -123,11 +143,11 @@ public static class SpreadsheetXlsxReader
         return (sheets, date1904);
     }
 
-    private static Dictionary<string, string> ReadRelationships(ZipArchiveEntry? entry, long maxPartLength)
+    private static Dictionary<string, string> ReadRelationships(ZipArchiveEntry? entry, PartLimits limits)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         if (entry is null) return map;
-        using var xml = Open(entry, maxPartLength);
+        using var xml = Open(entry, limits);
         while (xml.Read())
         {
             if (xml.NodeType == XmlNodeType.Element && xml.LocalName == "Relationship"
@@ -139,11 +159,11 @@ public static class SpreadsheetXlsxReader
         return map;
     }
 
-    private static List<string> ReadSharedStrings(ZipArchiveEntry? entry, SpreadsheetReadBudget budget, long maxPartLength)
+    private static List<string> ReadSharedStrings(ZipArchiveEntry? entry, SpreadsheetReadBudget budget, PartLimits limits)
     {
         var strings = new List<string>();
         if (entry is null) return strings;
-        using var xml = Open(entry, maxPartLength);
+        using var xml = Open(entry, limits);
         StringBuilder? current = null;
         var phoneticDepth = 0;
         while (xml.Read())
@@ -190,12 +210,12 @@ public static class SpreadsheetXlsxReader
     }
 
     // The indexes of cellXfs entries whose number format displays a date or a time.
-    private static HashSet<int> ReadDateStyles(ZipArchiveEntry? entry, long maxPartLength)
+    private static HashSet<int> ReadDateStyles(ZipArchiveEntry? entry, PartLimits limits)
     {
         var result = new HashSet<int>();
         if (entry is null) return result;
         var customDateFormats = new HashSet<int>();
-        using var xml = Open(entry, maxPartLength);
+        using var xml = Open(entry, limits);
         var inCellXfs = false;
         var xfIndex = 0;
         while (xml.Read())
@@ -231,11 +251,11 @@ public static class SpreadsheetXlsxReader
         return result;
     }
 
-    private static SpreadsheetSheet ReadSheet(ZipArchiveEntry entry, string name, List<string> sharedStrings, HashSet<int> dateStyles, bool date1904, SpreadsheetReadBudget budget, long maxPartLength)
+    private static SpreadsheetSheet ReadSheet(ZipArchiveEntry entry, string name, List<string> sharedStrings, HashSet<int> dateStyles, bool date1904, SpreadsheetReadBudget budget, PartLimits limits)
     {
         var rows = new List<IReadOnlyList<string>>();
         var rowNumbers = new List<int>();
-        using var xml = Open(entry, maxPartLength);
+        using var xml = Open(entry, limits);
 
         List<string>? cells = null;
         var rowNumber = 0;
@@ -352,7 +372,7 @@ public static class SpreadsheetXlsxReader
     }
 
     // Enforces maxPartLength on actual decompressed bytes read, not just the untrusted ZIP central directory header.
-    internal sealed class BoundedReadStream(Stream inner, long maxBytes, string partName) : Stream
+    internal sealed class BoundedReadStream(Stream inner, long maxBytes, string partName, Action<int>? spend = null) : Stream
     {
         private long _read;
 
@@ -384,6 +404,7 @@ public static class SpreadsheetXlsxReader
             {
                 throw new InvalidDataException($"The part {partName} of the workbook is too large.");
             }
+            spend?.Invoke(bytes);
             return bytes;
         }
 

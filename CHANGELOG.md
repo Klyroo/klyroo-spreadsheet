@@ -55,6 +55,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- `SpreadsheetXlsxReader` bounded each part of a workbook to 256 MB but not the parts together, and the sheets of `xl/workbook.xml` may all name the same part: a file of a few hundred kilobytes could make the reader decompress and parse that part thousands of times. The parts read are now bounded together to twice `MaxPartLength`, a part read twice counting twice.
 - A damaged `.xlsx` file whose XML is malformed, or one that declares a DTD, made `SpreadsheetXlsxReader.Read` and `LoadFileAsync` throw an `XmlException` instead of the documented `InvalidDataException`, which is the only exception `KlySpreadsheetImport` and the native MAUI wizard turn into a message: the exception escaped the file input's event handler (on Blazor Server, it ends the circuit). A cell reference with more column letters than `XFD` overflowed to a negative index and threw `ArgumentOutOfRangeException`. Both are now an `InvalidDataException`.
 - The steps of the wizard stay on one row when it is wide and form a grid of two or three columns when it is narrow, the last step taking the rest of its row, so no step sits alone on a line; the file name and the "nothing to do" note never break inside.
 - The review table shows an edge shadow on the side where columns are out of view, and the drop zone text and the file summary are balanced instead of ending on a lone word.

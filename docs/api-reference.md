@@ -49,7 +49,7 @@ Reads an Excel workbook in the Office Open XML format (`.xlsx`) into a `Spreadsh
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `const MaxPartLength = 268435456` | `long` | The largest uncompressed size of one part of the file, 256 MB, beyond which the file is refused. |
+| `const MaxPartLength = 268435456` | `long` | The largest uncompressed size of one part of the file, 256 MB, beyond which the file is refused. The parts read together may hold twice that. |
 
 | Method | Returns | Description |
 | :--- | :--- | :--- |
