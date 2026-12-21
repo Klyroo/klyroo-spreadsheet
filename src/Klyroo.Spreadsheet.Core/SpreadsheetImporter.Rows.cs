@@ -221,6 +221,7 @@ public abstract partial class SpreadsheetImporter
             }
         }
 
+        var normalizedHeaders = new string?[Headers.Count];
         foreach (var col in Schema.Columns.Where(c => string.IsNullOrEmpty(c.From)))
         {
             if (matchedIndexByField.ContainsKey(col.Key)) continue;
@@ -228,7 +229,7 @@ public abstract partial class SpreadsheetImporter
             for (var h = 0; h < Headers.Count; h++)
             {
                 if (usedHeaders.Contains(h) || string.IsNullOrWhiteSpace(Headers[h])) continue;
-                if (IsHeaderMatch(col, Headers[h]))
+                if (IsHeaderMatch(col, normalizedHeaders[h] ??= NormalizeText(Headers[h])))
                 {
                     found = h;
                     usedHeaders.Add(h);

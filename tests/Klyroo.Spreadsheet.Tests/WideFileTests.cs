@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -94,5 +95,30 @@ public sealed class WideFileTests : BunitContext
             if (code != "en") Assert.NotEqual(SpreadsheetLocales.En.ColumnLimitNotice(SpreadsheetSheet.MaxColumns), notice);
         }
         Assert.Equal("Seules les 16\u202f384 premières colonnes du fichier sont lues.", SpreadsheetLocales.Fr.ColumnLimitNotice(SpreadsheetSheet.MaxColumns));
+    }
+
+    private static readonly Expression<Func<ImportRow, string?>>[] TextProperties =
+    [
+        r => r.Sku, r => r.Key, r => r.Name, r => r.Level, r => r.Code, r => r.Email, r => r.Note, r => r.Other, r => r.A, r => r.B,
+        r => r.C, r => r.T, r => r.Updated, r => r.Created, r => r.Initial, r => r.Tier, r => r.City, r => r.Product, r => r.Mail, r => r.Lvl,
+    ];
+
+    [Fact]
+    public void Finding_the_header_row_normalizes_each_cell_once_whatever_the_number_of_columns_of_the_schema()
+    {
+        // 20 rows of 2,000 cells that match no column: every cell is compared with every column of the schema.
+        var text = string.Join('\n', Enumerable.Range(0, SpreadsheetImporter.HeaderScanRows).Select(r => Row(2_000, $"Ünmatched {r} ")));
+
+        var growth = TimeBudget.Growth(columns =>
+        {
+            var schema = SpreadsheetSchema.For<ImportRow>(s =>
+            {
+                foreach (var property in TextProperties.Take(columns)) s.Column(property, c => c.Headers("Other spelling", "Third spelling"));
+            });
+            return () => new SpreadsheetImporter<ImportRow>(schema).LoadText(text, "wide.csv");
+        }, 5);
+
+        // Normalizing each cell once per column made 20 columns cost 3.3 times 5 columns; normalizing it once, 1.5 to 1.8 times.
+        Assert.True(growth < 2.5, $"A schema of 20 columns took {growth:F1} times as long as one of 5");
     }
 }

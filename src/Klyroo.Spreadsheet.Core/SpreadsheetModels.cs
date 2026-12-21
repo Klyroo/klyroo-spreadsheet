@@ -1294,6 +1294,7 @@ public abstract partial class SpreadsheetImporter
         for (var r = 0; r < scanLimit; r++)
         {
             var rowCells = sheet.Rows[r];
+            var normalized = new string?[rowCells.Count];      // each cell is normalized once, not once per column
             var used = new HashSet<int>();
             var matches = 0;
             foreach (var col in colFields)
@@ -1301,7 +1302,8 @@ public abstract partial class SpreadsheetImporter
                 for (var c = 0; c < rowCells.Count; c++)
                 {
                     if (used.Contains(c) || string.IsNullOrWhiteSpace(rowCells[c])) continue;
-                    if (IsHeaderMatch(col, rowCells[c]) || IsSavedHeader(col, rowCells[c]))
+                    var text = normalized[c] ??= NormalizeText(rowCells[c]);
+                    if (IsHeaderMatch(col, text) || IsSavedHeader(col, text))
                     {
                         used.Add(c);
                         matches++;
@@ -1539,19 +1541,27 @@ public abstract partial class SpreadsheetImporter
 
     // A header the saved mapping sends to this column counts when looking for the header row, so a file whose headers are renamed (and
     // sit under a banner) is still read from the right row.
-    private bool IsSavedHeader(SpreadsheetColumnSchema col, string headerText) =>
-        _savedMapping is { } saved && saved.Columns.TryGetValue(NormalizeText(headerText), out var key) && ResolveProfileKey(key) == col.Key;
+    private bool IsSavedHeader(SpreadsheetColumnSchema col, string normalizedHeader) =>
+        _savedMapping is { } saved && saved.Columns.TryGetValue(normalizedHeader, out var key) && ResolveProfileKey(key) == col.Key;
 
-    private static bool IsHeaderMatch(SpreadsheetColumnSchema col, string headerText)
+    // Whether a header, already normalized, names the column: its key, its label or one of its other headers.
+    private bool IsHeaderMatch(SpreadsheetColumnSchema col, string normalizedHeader) =>
+        normalizedHeader.Length > 0 && HeaderNames(col).Contains(normalizedHeader);
+
+    // The normalized key, label and other headers of each column, computed once: the columns of a schema do not change.
+    private Dictionary<SpreadsheetColumnSchema, HashSet<string>>? _headerNames;
+
+    private HashSet<string> HeaderNames(SpreadsheetColumnSchema col)
     {
-        var norm = NormalizeText(headerText);
-        if (string.IsNullOrEmpty(norm)) return false;
-        if (NormalizeText(col.Key) == norm || NormalizeText(col.EffectiveLabel) == norm) return true;
-        if (col.Headers is not null)
+        _headerNames ??= new(ReferenceEqualityComparer.Instance);
+        if (!_headerNames.TryGetValue(col, out var names))
         {
-            return col.Headers.Any(h => NormalizeText(h) == norm);
+            names = new HashSet<string>(StringComparer.Ordinal) { NormalizeText(col.Key), NormalizeText(col.EffectiveLabel) };
+            foreach (var header in col.Headers ?? []) names.Add(NormalizeText(header));
+            names.Remove("");
+            _headerNames[col] = names;
         }
-        return false;
+        return names;
     }
 
     /// <summary>
