@@ -70,4 +70,19 @@ public sealed class ReviewAccessibilityTests : BunitContext
         Assert.Equal(41, importer.Value(0).Age);
         JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1);
     }
+
+    [Fact]
+    public void The_issue_of_a_cell_is_part_of_its_accessible_name()
+    {
+        var importer = ReviewOf("Name;Age\nAda;old");
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+
+        var trigger = cut.Find("[data-slot=spreadsheet-cell][data-field=age] [data-slot=spreadsheet-cell-trigger]");
+        var hidden = trigger.QuerySelector("[data-slot=spreadsheet-cell-issue]");
+
+        Assert.NotNull(hidden);
+        Assert.Contains("sr-only", hidden.ClassList);
+        Assert.Equal(trigger.GetAttribute("title"), hidden.TextContent);
+        Assert.Null(cut.Find("[data-slot=spreadsheet-cell][data-field=name] [data-slot=spreadsheet-cell-trigger]").QuerySelector("[data-slot=spreadsheet-cell-issue]"));
+    }
 }

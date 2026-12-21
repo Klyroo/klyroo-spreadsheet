@@ -807,6 +807,11 @@
                                                         data-slot="spreadsheet-cell-trigger"
                                                         @onclick="@(() => StartCellEdit(row.Index, f.Column.Key, cell?.Text ?? ""))">
                                                     <span>@(string.IsNullOrEmpty(cell?.DisplayText) ? T.EmptyCell : cell.DisplayText)</span>
+                                                    @* The title is not read by every screen reader, and the color is not seen by everyone: the issue is part of the name. *@
+                                                    @if (cell?.Issue is { } srIssue)
+                                                    {
+                                                        <span class="sr-only" data-slot="spreadsheet-cell-issue">@T.ResolveIssue(srIssue)</span>
+                                                    }
                                                     @if (cell?.Edited == true)
                                                     {
                                                         <span class="text-[10px] text-(--klyroo-primary-text)" title="@T.OriginalValue(cell.OriginalText)">✎</span>

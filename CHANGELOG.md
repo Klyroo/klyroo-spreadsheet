@@ -55,6 +55,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A cell of the review with an issue showed it only in red and in its `title`, which keyboard users never see and many screen readers do not read. The message is now also in the accessible name of the cell, in visually hidden text.
 - Editing a cell of the review: the editor that replaces the cell did not take the focus, so a keyboard user who pressed Enter on a cell lost the focus to the page and could not type, and a mouse user had to click twice. The editor now takes the focus, and Enter (save) and Escape (cancel) give it back to the cell; Tab and a click elsewhere still move it where the user goes.
 - `SpreadsheetRule.Email` used a regular expression with no match timeout that backtracks quadratically on a long cell such as `a@....@`: a cell of 16,000 characters took seconds and one of a megabyte hours, blocking the thread of the import (on Blazor Server, the circuit). It is now a single pass over the text that accepts exactly what the expression accepted.
 - `LoadFileAsync` decoded text that is not UTF-8 as Latin-1, so a CSV saved by Excel in Western Europe or the Americas (Windows-1252) lost its euro signs and typographic quotes and dashes to control characters, and a text export named `.xls` with one of them was refused as binary. Such text is now read as Windows-1252. Text with a UTF-16 byte order mark (Excel's Unicode Text, the tab-separated reports of ad platforms) was decoded as Latin-1 garbage and is now read as UTF-16.
