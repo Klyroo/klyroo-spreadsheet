@@ -60,10 +60,15 @@ internal static class SpreadsheetDateFormats
     }
 
     // An Excel serial number as yyyy-MM-dd, with HH:mm or HH:mm:ss when it has a time. Null when out of range.
+    // The 1900 date system counts a 29 February 1900 that never was (serial 60, kept from Lotus 1-2-3): an OLE Automation date
+    // agrees with Excel from serial 61 (1900-03-01) on, and is a day early below it. Serial 60 is no real date, so its number is kept.
     internal static string? FormatSerial(double serial, bool date1904)
     {
         if (date1904) serial += 1462;
-        if (serial < 0 || serial > 2958465) return null;
+        else if (serial is >= 1 and < 60) serial += 1;
+        else if (serial is >= 60 and < 61) return null;
+        // Below the last second of 9999-12-31, so rounding to the second cannot leave the range of DateTime.
+        if (serial < 0 || serial >= 2958465.99999) return null;
         var date = DateTime.FromOADate(serial);
         // Round to the second: Excel stores times as fractions of a day.
         date = new DateTime(date.Ticks + TimeSpan.TicksPerSecond / 2 - (date.Ticks + TimeSpan.TicksPerSecond / 2) % TimeSpan.TicksPerSecond, DateTimeKind.Unspecified);
