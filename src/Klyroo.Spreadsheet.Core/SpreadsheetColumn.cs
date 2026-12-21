@@ -80,7 +80,7 @@ public abstract class SpreadsheetColumnSchema
     public IReadOnlyList<string>? Headers { get; internal set; }
     /// <summary>Help text for your own UI and for the built-in component, which shows it under the column name.</summary>
     public string? Description { get; internal set; }
-    /// <summary>A sample value written in the second row of <see cref="SpreadsheetImporter.ExportTemplateCsv"/>.</summary>
+    /// <summary>A sample value written in the second row of <see cref="SpreadsheetImporter.ExportTemplateCsv()"/>.</summary>
     public string? Example { get; internal set; }
     /// <summary>A grouping label for the built-in component, which groups the column mapping by it.</summary>
     public string? Group { get; internal set; }

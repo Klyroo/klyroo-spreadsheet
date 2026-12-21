@@ -491,7 +491,7 @@ For another format, build a `SpreadsheetWorkbook` yourself and call `LoadWorkboo
 
 Goal: accept rows copied from Excel or Google Sheets instead of a file.
 
-`Paste` is `LoadText` with a default name of `clipboard.tsv`. Cells copied from a spreadsheet arrive tab-separated, which the separator detection recognizes. With `Wizard="false"` the component renders only the current step, with no step bar and no buttons, so your page decides when to move on:
+`Paste` is `LoadText` with a default name of `clipboard.tsv`. Cells copied from a spreadsheet arrive tab-separated, which the separator detection recognizes, so `Paste` always detects the separator, even when the schema sets `Delimiter`. With `Wizard="false"` the component renders only the current step, with no step bar and no buttons, so your page decides when to move on:
 
 ```razor
 @using Klyroo.Spreadsheet

@@ -1094,11 +1094,19 @@
         }
     }
 
+    // The downloads use the separator of the schema, so a filled template comes back the way the import reads it. A tab-separated
+    // file is named and typed .tsv: Excel opens a .csv with its own list separator.
+    private char DownloadDelimiter => Importer.Schema.Delimiter ?? ',';
+
+    private SpreadsheetDownload Download(string name, string content) => DownloadDelimiter == '\t'
+        ? new SpreadsheetDownload($"{SpreadsheetDownload.Slug(Importer.Schema.Key)}-{name}.tsv", content, "text/tab-separated-values;charset=utf-8")
+        : new SpreadsheetDownload($"{SpreadsheetDownload.Slug(Importer.Schema.Key)}-{name}.csv", content, SpreadsheetDownload.CsvMimeType);
+
     private Task DownloadTemplateAsync() =>
-        DownloadAsync(new SpreadsheetDownload($"{SpreadsheetDownload.Slug(Importer.Schema.Key)}-template.csv", Importer.ExportTemplateCsv(), SpreadsheetDownload.CsvMimeType));
+        DownloadAsync(Download("template", Importer.ExportTemplateCsv(DownloadDelimiter)));
 
     private Task DownloadInvalidRowsAsync() =>
-        DownloadAsync(new SpreadsheetDownload($"{SpreadsheetDownload.Slug(Importer.Schema.Key)}-invalid-rows.csv", Importer.ExportInvalidRowsCsv(T.ResolveIssue, T.IssuesColumn), SpreadsheetDownload.CsvMimeType));
+        DownloadAsync(Download("invalid-rows", Importer.ExportInvalidRowsCsv(DownloadDelimiter, T.ResolveIssue, T.IssuesColumn)));
 
     // The host's OnDownload takes the file when it is set (MAUI, custom saving); otherwise the browser saves it through a small module.
     private async Task DownloadAsync(SpreadsheetDownload file)

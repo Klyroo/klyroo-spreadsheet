@@ -229,7 +229,7 @@ public sealed record SpreadsheetSheet(
     public const int MaxColumns = 16_384;
 
     /// <summary>
-    /// <see langword="true"/> when a row of the file had more than <see cref="MaxColumns"/> cells and <see cref="SpreadsheetImporter.ParseDelimitedSheet"/>
+    /// <see langword="true"/> when a row of the file had more than <see cref="MaxColumns"/> cells and <see cref="SpreadsheetImporter.ParseDelimitedSheet(string?, string)"/>
     /// kept only the first <see cref="MaxColumns"/>. The readers of <c>.xlsx</c> and <c>.xls</c> files never set it: such a workbook cannot have more columns.
     /// </summary>
     public bool ColumnsLeftOut { get; init; }
@@ -568,25 +568,28 @@ public abstract partial class SpreadsheetImporter
     public string CurrentStepKey { get; private set; } = "file";
 
     /// <summary>Parses delimited text as a one-sheet workbook and loads it, replacing any previous file and discarding the user's corrections.</summary>
-    /// <param name="text">The file content. The separator (tab, semicolon or comma) is detected from the first row, quoted fields and a leading byte order mark are handled, and blank rows are skipped.</param>
+    /// <param name="text">The file content. The separator is <see cref="SpreadsheetSchema.Delimiter"/>, or when it is not set is detected from the first row (tab, semicolon or comma); quoted fields and a leading byte order mark are handled, and blank rows are skipped.</param>
     /// <param name="fileName">The name to show. Its extension is not used to choose a parser.</param>
-    public void LoadText(string text, string fileName = "import.csv")
-    {
-        var sheetName = Path.GetFileNameWithoutExtension(fileName);
-        if (string.IsNullOrWhiteSpace(sheetName)) sheetName = "Sheet 1";
-        var sheet = ParseDelimitedSheet(text, sheetName);
-        LoadWorkbook(new SpreadsheetWorkbook(fileName, [sheet]));
-    }
+    public void LoadText(string text, string fileName = "import.csv") =>
+        LoadDelimited(text, fileName, Schema.Delimiter);
 
-    /// <summary>Loads text pasted from a spreadsheet. It behaves exactly like <see cref="LoadText"/> with a different default name.</summary>
+    /// <summary>Loads text pasted from a spreadsheet. It behaves like <see cref="LoadText"/> with a different default name, except that the separator is always detected: spreadsheets copy cells with tabs, whatever <see cref="SpreadsheetSchema.Delimiter"/> says.</summary>
     /// <param name="text">The pasted content.</param>
     /// <param name="fileName">The name to show.</param>
     public void Paste(string text, string fileName = "clipboard.tsv") =>
-        LoadText(text, fileName);
+        LoadDelimited(text, fileName, null);
+
+    private void LoadDelimited(string text, string fileName, char? delimiter)
+    {
+        var sheetName = Path.GetFileNameWithoutExtension(fileName);
+        if (string.IsNullOrWhiteSpace(sheetName)) sheetName = "Sheet 1";
+        var sheet = ParseDelimited(text, sheetName, delimiter);
+        LoadWorkbook(new SpreadsheetWorkbook(fileName, [sheet]));
+    }
 
     /// <summary>
     /// Reads a file and loads it: an <c>.xlsx</c> workbook through <see cref="SpreadsheetXlsxReader"/>, a legacy <c>.xls</c>
-    /// workbook through <see cref="SpreadsheetXlsReader"/>, anything else as delimited text decoded as UTF-16 when it starts with
+    /// workbook through <see cref="SpreadsheetXlsReader"/>, anything else as delimited text decoded with <see cref="SpreadsheetSchema.Encoding"/> when it is set, otherwise as UTF-16 when it starts with
     /// a UTF-16 byte order mark, as UTF-8 (with or without a byte order mark), or as Windows-1252 (the ANSI code page of Excel's
     /// CSV files in Western Europe and the Americas, Latin-1 with the euro sign and typographic punctuation) when the bytes are not
     /// valid UTF-8. The content decides for the legacy format: a
@@ -634,7 +637,7 @@ public abstract partial class SpreadsheetImporter
                 LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName));
                 return;
             }
-            var exported = DecodeText(buffer.ToArray());
+            var exported = Decode(buffer.ToArray());
             if (exported.AsSpan().TrimStart(['\uFEFF', ' ', '\t', '\r', '\n']).StartsWith("<"))
             {
                 throw new InvalidDataException("The .xls file is an HTML or XML export, not a workbook. Save it as .xlsx or .csv.");
@@ -651,8 +654,10 @@ public abstract partial class SpreadsheetImporter
             LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName));
             return;
         }
-        LoadText(DecodeText(buffer.ToArray()), fileName);
+        LoadText(Decode(buffer.ToArray()), fileName);
     }
+
+    private string Decode(byte[] bytes) => Schema.Encoding is { } encoding ? encoding.GetString(bytes) : DecodeText(bytes);
 
     // Text has no control characters other than tab, line breaks and form feed: anything else is a damaged or unknown binary file.
     private static bool IsPlainText(string text)
@@ -1199,15 +1204,26 @@ public abstract partial class SpreadsheetImporter
 
     /// <summary>Builds a CSV template for users to fill in: a header row and an example row for every column without <see cref="SpreadsheetColumnSchema.From"/>.</summary>
     /// <returns>Comma-separated text starting with a byte order mark. Headers are the first of <see cref="SpreadsheetColumnSchema.Headers"/>, or the label.</returns>
-    public string ExportTemplateCsv()
+    public string ExportTemplateCsv() => ExportTemplateCsv(',');
+
+    /// <summary>Builds the template of <see cref="ExportTemplateCsv()"/> with another separator, for example <c>;</c>, which Excel expects in the languages that write decimals with a comma.</summary>
+    /// <param name="delimiter">The separator of the cells. Any character but a quote or a line break: every cell is quoted.</param>
+    /// <returns>Text separated by <paramref name="delimiter"/>, starting with a byte order mark.</returns>
+    /// <exception cref="ArgumentException"><paramref name="delimiter"/> is a quote or a line break.</exception>
+    public string ExportTemplateCsv(char delimiter)
     {
+        CheckDelimiter(delimiter, nameof(delimiter));
         var cols = Schema.Columns.Where(c => string.IsNullOrEmpty(c.From)).ToList();
         var sb = new StringBuilder();
         sb.Append('\uFEFF');
-        sb.AppendLine(string.Join(',', cols.Select(c => CsvCell(c.Headers?.FirstOrDefault() ?? c.EffectiveLabel))));
-        sb.AppendLine(string.Join(',', cols.Select(c => CsvCell(c.Example ?? ""))));
+        sb.AppendLine(string.Join(delimiter, cols.Select(c => CsvCell(c.Headers?.FirstOrDefault() ?? c.EffectiveLabel))));
+        sb.AppendLine(string.Join(delimiter, cols.Select(c => CsvCell(c.Example ?? ""))));
         return sb.ToString();
     }
+
+    // Every cell is quoted, so any separator works but the quote itself and the line breaks, which end a record.
+    internal static char CheckDelimiter(char delimiter, string paramName) =>
+        delimiter is '"' or '\r' or '\n' ? throw new ArgumentException("A quote or a line break cannot separate cells.", paramName) : delimiter;
 
     // One quoted CSV cell, safe to open in a spreadsheet application. A text that starts with = @ tab or carriage return, or with + or - and is not
     // a plain number, would be read as a formula (CSV injection), so it gets an apostrophe in front, which spreadsheets show as text. Quotes are doubled.
@@ -1230,8 +1246,18 @@ public abstract partial class SpreadsheetImporter
     /// <param name="issueText">Turns an issue into the text of the <c>Issues</c> column. Defaults to <see cref="SpreadsheetRowIssue.Message"/>. <c>KlySpreadsheetImport</c> passes the message of the user's locale.</param>
     /// <param name="issuesHeader">The heading of the last column. Defaults to <c>Issues</c>.</param>
     /// <returns>Comma-separated text starting with a byte order mark. There is one column per schema column that is not computed with <see cref="SpreadsheetColumnSchema.From"/>, in schema order, headed by the file header it was read from (or the first of <see cref="SpreadsheetColumnSchema.Headers"/>, or the label, when it was not mapped), then an <c>Issues</c> column. Cells hold the text being parsed, user edits included.</returns>
-    public string ExportInvalidRowsCsv(Func<SpreadsheetRowIssue, string>? issueText = null, string issuesHeader = "Issues")
+    public string ExportInvalidRowsCsv(Func<SpreadsheetRowIssue, string>? issueText = null, string issuesHeader = "Issues") =>
+        ExportInvalidRowsCsv(',', issueText, issuesHeader);
+
+    /// <summary>Builds the CSV of <see cref="ExportInvalidRowsCsv(Func{SpreadsheetRowIssue, string}?, string)"/> with another separator, for example <c>;</c>, which Excel expects in the languages that write decimals with a comma.</summary>
+    /// <param name="delimiter">The separator of the cells. Any character but a quote or a line break: every cell is quoted.</param>
+    /// <param name="issueText">Turns an issue into the text of the <c>Issues</c> column. Defaults to <see cref="SpreadsheetRowIssue.Message"/>.</param>
+    /// <param name="issuesHeader">The heading of the last column. Defaults to <c>Issues</c>.</param>
+    /// <returns>Text separated by <paramref name="delimiter"/>, starting with a byte order mark.</returns>
+    /// <exception cref="ArgumentException"><paramref name="delimiter"/> is a quote or a line break.</exception>
+    public string ExportInvalidRowsCsv(char delimiter, Func<SpreadsheetRowIssue, string>? issueText = null, string issuesHeader = "Issues")
     {
+        CheckDelimiter(delimiter, nameof(delimiter));
         issueText ??= i => i.Message;
         var fields = _fields.Where(f => string.IsNullOrEmpty(f.Column.From)).ToList();
         var sb = new StringBuilder();
@@ -1239,12 +1265,12 @@ public abstract partial class SpreadsheetImporter
         var headers = fields
             .Select(f => f.HeaderText ?? f.Column.Headers?.FirstOrDefault() ?? f.Column.EffectiveLabel)
             .Append(issuesHeader);
-        sb.AppendLine(string.Join(',', headers.Select(CsvCell)));
+        sb.AppendLine(string.Join(delimiter, headers.Select(CsvCell)));
         foreach (var row in InvalidRows)
         {
             var cells = fields.Select(f => row.Cells.TryGetValue(f.Column.Key, out var cv) ? cv.Text : "");
             var issuesText = string.Join("; ", row.Issues.Select(i => i.Field is not null ? $"{i.Field}: {issueText(i)}" : issueText(i)));
-            sb.AppendLine(string.Join(',', cells.Append(issuesText).Select(CsvCell)));
+            sb.AppendLine(string.Join(delimiter, cells.Append(issuesText).Select(CsvCell)));
         }
         return sb.ToString();
     }
@@ -1640,7 +1666,19 @@ public abstract partial class SpreadsheetImporter
     /// <param name="content">The text to parse. Null or empty gives an empty sheet.</param>
     /// <param name="sheetName">The name of the resulting sheet.</param>
     /// <returns>A sheet of the non-empty rows with trimmed cells. <see cref="SpreadsheetSheet.RowNumbers"/> counts blank records too.</returns>
-    public static SpreadsheetSheet ParseDelimitedSheet(string? content, string sheetName = "Sheet 1")
+    public static SpreadsheetSheet ParseDelimitedSheet(string? content, string sheetName = "Sheet 1") =>
+        ParseDelimited(content, sheetName, null);
+
+    /// <summary>Parses delimited text into a sheet like <see cref="ParseDelimitedSheet(string?, string)"/>, with a separator given instead of detected from the first row.</summary>
+    /// <param name="content">The text to parse. Null or empty gives an empty sheet.</param>
+    /// <param name="delimiter">The separator of the cells. Any character but a quote or a line break.</param>
+    /// <param name="sheetName">The name of the resulting sheet.</param>
+    /// <returns>A sheet of the non-empty rows with trimmed cells.</returns>
+    /// <exception cref="ArgumentException"><paramref name="delimiter"/> is a quote or a line break.</exception>
+    public static SpreadsheetSheet ParseDelimitedSheet(string? content, char delimiter, string sheetName = "Sheet 1") =>
+        ParseDelimited(content, sheetName, CheckDelimiter(delimiter, nameof(delimiter)));
+
+    private static SpreadsheetSheet ParseDelimited(string? content, string sheetName, char? delimiter)
     {
         if (string.IsNullOrEmpty(content))
         {
@@ -1648,7 +1686,7 @@ public abstract partial class SpreadsheetImporter
         }
 
         var text = content[0] == '\uFEFF' ? content[1..] : content;
-        var sep = DetectSeparator(text);
+        var sep = delimiter ?? DetectSeparator(text);
 
         var rows = new List<IReadOnlyList<string>>();
         var rowNumbers = new List<int>();
