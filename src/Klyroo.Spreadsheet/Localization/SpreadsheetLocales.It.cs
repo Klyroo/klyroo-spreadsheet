@@ -42,6 +42,7 @@ public static partial class SpreadsheetLocales
         ColumnNamesOnRow = "Nomi delle colonne nella riga",
         SavedMappingApplied = "La corrispondenza delle colonne salvata è stata applicata.",
         RowLimitNotice = (limit, left) => $"Vengono importate solo le prime {Grouped(limit, ".")} righe. Righe escluse a causa del limite: {Grouped(left, ".")}.",
+        ColumnLimitNotice = limit => $"Vengono lette solo le prime {Grouped(limit, ".")} colonne del file.",
         RuleDisabledNotice = (column, rule) => $"Il controllo «{rule}» di {column} è stato interrotto dopo ripetuti timeout. I valori restanti non sono stati verificati.",
         RuleFailedNotice = (column, rule) => $"Il controllo «{rule}» di {column} è stato interrotto dopo ripetuti errori. I valori rimanenti non sono stati controllati.",
         UseSuggestion = "Usala",

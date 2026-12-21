@@ -227,7 +227,7 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `MatchesMappingProfile(SpreadsheetMappingProfile profile)` | `bool` | Whether a profile fits the loaded file: it has the version and schema key of this importer, and every header it maps is a header of the file (compared after `SpreadsheetImporter.NormalizeText`, in any order, extra file headers allowed). |
 | `NextStep()` | `bool` | Moves to the next step that is not skipped. |
 | `static NormalizeText(string? input)` | `string` | Normalizes a header or option text for comparison: removes a trailing `(required)` and trailing `*`, strips accents, collapses whitespace and lowercases. |
-| `static ParseDelimitedSheet(string? content, string sheetName = "Sheet 1")` | `SpreadsheetSheet` | Parses CSV, TSV or semicolon-separated text into a sheet. Handles quoted fields with doubled quotes and line breaks, and strips a leading byte order mark. |
+| `static ParseDelimitedSheet(string? content, string sheetName = "Sheet 1")` | `SpreadsheetSheet` | Parses CSV, TSV or semicolon-separated text into a sheet. Handles quoted fields with doubled quotes and line breaks, and strips a leading byte order mark. Like Excel, it keeps the first `SpreadsheetSheet.MaxColumns` cells of a row and sets `SpreadsheetSheet.ColumnsLeftOut` when a row had more. |
 | `Paste(string text, string fileName = "clipboard.tsv")` | `void` | Loads text pasted from a spreadsheet. It behaves exactly like `SpreadsheetImporter.LoadText` with a different default name. |
 | `PreviousStep()` | `bool` | Moves to the previous step that is not skipped. |
 | `ResetColumn(string fieldKey)` | `void` | Removes a manual choice made by `SpreadsheetImporter.AssignColumn` or `SpreadsheetImporter.IgnoreColumn` so the column is matched by header again. |
@@ -645,8 +645,13 @@ One sheet of a workbook, as rows of cell text.
 | :--- | :--- |
 | `SpreadsheetSheet(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, IReadOnlyList<int> RowNumbers)` | One sheet of a workbook, as rows of cell text. |
 
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `const MaxColumns = 16384` | `int` | The most columns a sheet read from a file keeps, 16,384 like Excel (column XFD). |
+
 | Property | Type | Description |
 | :--- | :--- | :--- |
+| `ColumnsLeftOut` (init) | `bool` | `true` when a row of the file had more than `MaxColumns` cells and `SpreadsheetImporter.ParseDelimitedSheet` kept only the first `MaxColumns`. The readers of `.xlsx` and `.xls` files never set it: such a workbook cannot have more columns. |
 | `Name` (init) | `string` | The sheet name. |
 | `RowNumbers` (init) | `IReadOnlyList<int>` | The 1-based row number in the source file of each entry of `Rows`, so the same index in both lists describes one row. |
 | `Rows` (init) | `IReadOnlyList<IReadOnlyList<string>>` | The non-empty rows, each a list of trimmed cell text. |
@@ -1080,6 +1085,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `ClearSelection` (init) | `string` | The button that empties the selection (`"Clear selection"`). |
 | `CloseInspector` (init) | `string` | The accessible name of the button that closes the inspector (`"Close inspector"`). |
 | `ColumnFor` (init) | `Func<string, string>` | The accessible name of the file column list, given the field label (`"Column for Email"`). |
+| `ColumnLimitNotice` (init) | `Func<int, string>` | The note shown when rows of a text file had more cells than the column limit and only the first ones were read, given the limit (`"Only the first 16,384 columns of the file are read."`). |
 | `ColumnNamesOnRow` (init) | `string` | The label of the header row list (`"Column names on row"`). |
 | `ColumnRow` (init) | `string` | The heading of the row number column (`"Row"`). |
 | `ColumnStatus` (init) | `string` | The heading of the status column (`"Status"`). |

@@ -401,6 +401,7 @@
                     </button>
                 </div>
 
+                @RenderColumnLimitNotice()
                 @RenderRowLimitNotice()
             @RenderRuleNotice()
                 @RenderSavedMappingNotice()
@@ -465,6 +466,16 @@
                         var ruleColumn = Importer.Fields.FirstOrDefault(f => f.Column.Key == disabled.ColumnKey)?.Column.EffectiveLabel ?? disabled.ColumnKey;
                     }
                     @(disabled.Reason == SpreadsheetDisabledReason.Failures ? T.RuleFailedNotice(ruleColumn, disabled.RuleCode) : T.RuleDisabledNotice(ruleColumn, disabled.RuleCode))
+                </p>
+            }
+        </text>;
+
+    private RenderFragment RenderColumnLimitNotice() =>
+        @<text>
+            @if (Importer.CurrentSheet is { ColumnsLeftOut: true })
+            {
+                <p class="m-0 rounded-(--klyroo-radius) bg-(--klyroo-warning)/15 px-3 py-2 text-xs text-(--klyroo-warning-text)" role="status" data-slot="spreadsheet-column-limit">
+                    @T.ColumnLimitNotice(SpreadsheetSheet.MaxColumns)
                 </p>
             }
         </text>;

@@ -223,7 +223,17 @@ public sealed record SpreadsheetRejectedRow(int RowIndex, string Message, string
 public sealed record SpreadsheetSheet(
     string Name,
     IReadOnlyList<IReadOnlyList<string>> Rows,
-    IReadOnlyList<int> RowNumbers);
+    IReadOnlyList<int> RowNumbers)
+{
+    /// <summary>The most columns a sheet read from a file keeps, 16,384 like Excel (column XFD).</summary>
+    public const int MaxColumns = 16_384;
+
+    /// <summary>
+    /// <see langword="true"/> when a row of the file had more than <see cref="MaxColumns"/> cells and <see cref="SpreadsheetImporter.ParseDelimitedSheet"/>
+    /// kept only the first <see cref="MaxColumns"/>. The readers of <c>.xlsx</c> and <c>.xls</c> files never set it: such a workbook cannot have more columns.
+    /// </summary>
+    public bool ColumnsLeftOut { get; init; }
+}
 
 /// <summary>A parsed file made of one or more sheets. Build one yourself to import a format the library does not parse, then pass it to <see cref="SpreadsheetImporter.LoadWorkbook"/>.</summary>
 /// <param name="Name">The file name, shown by the component.</param>
@@ -1613,7 +1623,10 @@ public abstract partial class SpreadsheetImporter
         return sb.ToString();
     }
 
-    /// <summary>Parses CSV, TSV or semicolon-separated text into a sheet. Handles quoted fields with doubled quotes and line breaks, and strips a leading byte order mark.</summary>
+    /// <summary>
+    /// Parses CSV, TSV or semicolon-separated text into a sheet. Handles quoted fields with doubled quotes and line breaks, and strips a leading byte order mark.
+    /// Like Excel, it keeps the first <see cref="SpreadsheetSheet.MaxColumns"/> cells of a row and sets <see cref="SpreadsheetSheet.ColumnsLeftOut"/> when a row had more.
+    /// </summary>
     /// <param name="content">The text to parse. Null or empty gives an empty sheet.</param>
     /// <param name="sheetName">The name of the resulting sheet.</param>
     /// <returns>A sheet of the non-empty rows with trimmed cells. <see cref="SpreadsheetSheet.RowNumbers"/> counts blank records too.</returns>
@@ -1633,6 +1646,15 @@ public abstract partial class SpreadsheetImporter
         var field = new StringBuilder();
         var inQuotes = false;
         var fileRowNum = 1;
+        var columnsLeftOut = false;
+
+        // A cell past the column limit is parsed, so that its quotes and separators keep their meaning, but not kept.
+        void EndField()
+        {
+            if (current.Count < SpreadsheetSheet.MaxColumns) current.Add(field.ToString().Trim());
+            else columnsLeftOut = true;
+            field.Clear();
+        }
 
         for (var i = 0; i < text.Length; i++)
         {
@@ -1662,14 +1684,12 @@ public abstract partial class SpreadsheetImporter
             }
             else if (ch == sep)
             {
-                current.Add(field.ToString().Trim());
-                field.Clear();
+                EndField();
             }
             else if (ch is '\r' or '\n')
             {
                 if (ch == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
-                current.Add(field.ToString().Trim());
-                field.Clear();
+                EndField();
                 if (current.Any(c => c.Length > 0))
                 {
                     rows.Add(current);
@@ -1686,7 +1706,7 @@ public abstract partial class SpreadsheetImporter
 
         if (field.Length > 0 || current.Count > 0)
         {
-            current.Add(field.ToString().Trim());
+            EndField();
             if (current.Any(c => c.Length > 0))
             {
                 rows.Add(current);
@@ -1694,7 +1714,7 @@ public abstract partial class SpreadsheetImporter
             }
         }
 
-        return new SpreadsheetSheet(sheetName, rows, rowNumbers);
+        return new SpreadsheetSheet(sheetName, rows, rowNumbers) { ColumnsLeftOut = columnsLeftOut };
     }
 
     private static char DetectSeparator(string text)

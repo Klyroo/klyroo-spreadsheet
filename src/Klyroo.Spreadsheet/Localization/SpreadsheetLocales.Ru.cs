@@ -42,6 +42,7 @@ public static partial class SpreadsheetLocales
         ColumnNamesOnRow = "Названия столбцов в строке",
         SavedMappingApplied = "Сохранённое сопоставление столбцов применено.",
         RowLimitNotice = (limit, left) => $"Импортируются только первые {Grouped(limit, " ")} {RussianPlural(limit, "строка", "строки", "строк")}. Исключено из-за лимита: {Grouped(left, " ")}.",
+        ColumnLimitNotice = limit => $"Читаются только первые {Grouped(limit, " ")} {RussianPlural(limit, "столбец", "столбца", "столбцов")} файла.",
         RuleDisabledNotice = (column, rule) => $"Проверка «{rule}» для {column} остановлена после повторных превышений времени. Остальные значения не проверялись.",
         RuleFailedNotice = (column, rule) => $"Проверка «{rule}» для {column} остановлена после повторных сбоев. Остальные значения не проверялись.",
         UseSuggestion = "Использовать",

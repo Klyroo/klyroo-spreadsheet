@@ -41,6 +41,7 @@ public static partial class SpreadsheetLocales
         ColumnNamesOnRow = "Noms de colonnes en ligne",
         SavedMappingApplied = "Votre correspondance de colonnes enregistrée a été appliquée.",
         RowLimitNotice = (limit, left) => $"Seules les {Grouped(limit, " ")} premières lignes sont importées. Lignes exclues à cause de la limite : {Grouped(left, " ")}.",
+        ColumnLimitNotice = limit => $"Seules les {Grouped(limit, " ")} premières colonnes du fichier sont lues.",
         RuleDisabledNotice = (column, rule) => $"La vérification « {rule} » de {column} a été arrêtée après plusieurs dépassements de délai. Ses valeurs restantes n’ont pas été vérifiées.",
         RuleFailedNotice = (column, rule) => $"La vérification « {rule} » de {column} a été arrêtée après plusieurs échecs. Ses valeurs restantes n’ont pas été vérifiées.",
         UseSuggestion = "L’utiliser",

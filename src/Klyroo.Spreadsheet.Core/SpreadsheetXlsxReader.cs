@@ -18,9 +18,6 @@ public static class SpreadsheetXlsxReader
     /// <summary>The largest uncompressed size of one part of the file, 256 MB, beyond which the file is refused. The parts read together may hold twice that.</summary>
     public const long MaxPartLength = 256L * 1024 * 1024;
 
-    // The last column of a worksheet, XFD.
-    private const int MaxColumns = 16384;
-
     private const string RelationshipNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     /// <summary>Reads a workbook.</summary>
@@ -366,7 +363,7 @@ public static class SpreadsheetXlsxReader
             else if (c is >= 'a' and <= 'z') index = index * 26 + (c - 'a' + 1);
             else break;
             letters++;
-            if (index > MaxColumns) throw new InvalidDataException("The workbook is corrupt: a cell lies past the last column of a worksheet.");
+            if (index > SpreadsheetSheet.MaxColumns) throw new InvalidDataException("The workbook is corrupt: a cell lies past the last column of a worksheet.");
         }
         return letters == 0 ? null : index - 1;
     }
