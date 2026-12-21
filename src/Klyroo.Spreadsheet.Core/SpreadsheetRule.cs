@@ -15,8 +15,6 @@ public abstract record SpreadsheetRule(
     SpreadsheetIssueLevel Level = SpreadsheetIssueLevel.Error,
     IReadOnlyList<string>? MessageArgs = null)
 {
-    private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", RegexOptions.Compiled);
-
     /// <summary>The match timeout <see cref="Pattern"/> uses when you pass none: 100 milliseconds per cell.</summary>
     public static readonly TimeSpan DefaultPatternTimeout = TimeSpan.FromMilliseconds(100);
 
@@ -28,7 +26,25 @@ public abstract record SpreadsheetRule(
     /// <param name="level">The issue severity.</param>
     /// <returns>A rule with code <c>email</c>, for a <see cref="string"/> column. It fails for a value that is not a string.</returns>
     public static SpreadsheetRule<string?> Email(string? message = null, SpreadsheetIssueLevel level = SpreadsheetIssueLevel.Error) =>
-        new("email", message ?? "Not an email address", s => s is not null && EmailRegex.IsMatch(s), level, message is null ? [] : null);
+        new("email", message ?? "Not an email address", s => s is not null && IsEmailShaped(s), level, message is null ? [] : null);
+
+    // The shape ^[^@\s]+@[^@\s]+\.[^@\s]{2,}$ describes, checked in one pass: no white space, one '@' with something before it, and a dot in
+    // the part after it with at least one character before the dot and two after. As a regular expression it backtracks quadratically on a
+    // long cell such as "a@....@", which an uploaded file can hold. Like the end anchor of that expression, a final line feed is allowed.
+    private static bool IsEmailShaped(string text)
+    {
+        var s = text.AsSpan();
+        if (s.Length > 0 && s[^1] == '\n') s = s[..^1];
+        var at = s.IndexOf('@');
+        if (at < 1) return false;
+        var domain = s[(at + 1)..];
+        if (domain.Length < 4 || domain.Contains('@')) return false;
+        foreach (var c in s)
+        {
+            if (char.IsWhiteSpace(c)) return false;
+        }
+        return domain[1..^2].Contains('.');
+    }
 
     /// <summary>Creates a rule that accepts text matching a regular expression. A cell that makes the match run past the timeout (catastrophic backtracking on a hostile value) does not hang the import: it gets a <c>pattern</c> issue saying the format could not be checked in time.</summary>
     /// <param name="pattern">The regular expression. It is not anchored unless you add <c>^</c> and <c>$</c>.</param>
