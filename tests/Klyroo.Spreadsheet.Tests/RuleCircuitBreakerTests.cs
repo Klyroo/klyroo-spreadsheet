@@ -39,12 +39,13 @@ public sealed class RuleCircuitBreakerTests : BunitContext
     [Fact]
     public void A_hostile_file_costs_a_few_timeouts_and_reports_the_rule_once()
     {
-        var importer = Importer(null, SpreadsheetRule.Pattern("^(a+)+$", matchTimeout: TimeSpan.FromMilliseconds(50)));
+        var importer = Importer(null, SpreadsheetRule.Pattern("^(a+)+$", matchTimeout: TimeSpan.FromMilliseconds(200)));
         var watch = Stopwatch.StartNew();
 
         importer.LoadText(Csv(300), "codes.csv");
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Took {watch.Elapsed}");   // 300 x 50 ms would be 15 s
+        // Three timeouts cost 0.6 s, 300 would cost 60 s: the bound sits far from both, so a busy machine does not fail it.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"Took {watch.Elapsed}");
         var disabled = Assert.Single(importer.DisabledRules);
         Assert.Equal(new SpreadsheetDisabledRule("Code", "pattern", 3), disabled);
         // The values after the limit are not waved through: they get the same "could not be checked in time" issue, without running the regex.
@@ -100,13 +101,14 @@ public sealed class RuleCircuitBreakerTests : BunitContext
     [Fact]
     public void A_stopped_rule_stays_stopped_for_edits_of_the_same_read()
     {
-        var importer = Importer(null, SpreadsheetRule.Pattern("^(a+)+$", matchTimeout: TimeSpan.FromMilliseconds(20)));
+        // A long timeout, so that a timeout paid by the edit stands far above the time of the edit itself, even on a busy machine.
+        var importer = Importer(null, SpreadsheetRule.Pattern("^(a+)+$", matchTimeout: TimeSpan.FromMilliseconds(500)));
         importer.LoadText(Csv(10), "a.csv");
 
         var watch = Stopwatch.StartNew();
         importer.EditCell(9, "Code", Hostile + "?");
 
-        Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(15));                        // no new timeout was paid
+        Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(400), $"Took {watch.Elapsed}");   // no new timeout was paid
         Assert.Equal("pattern", Assert.Single(importer.AllRows[9].Issues).Code);            // and the edited value is still not waved through
         Assert.False(importer.AllRows[9].Importable);
     }

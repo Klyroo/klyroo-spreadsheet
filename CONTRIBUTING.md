@@ -84,6 +84,8 @@ dotnet test Klyroo.Spreadsheet.slnx -c Release --no-build
 dotnet format Klyroo.Spreadsheet.slnx --include src/ tests/   # fix formatting of the files you touched
 ```
 
+The tests that time the importer compare the same work at two sizes on the same machine (four times the rows must not cost much more than four times the time), so they catch a step that became quadratic without failing on a slow machine. Their few absolute bounds are loose; on a busy shared agent, set `KLYROO_TEST_TIME_SCALE` (for instance `4`) to multiply them and the wait of the component tests.
+
 The build treats warnings as errors and nullable reference types are enabled everywhere: fix a warning instead of suppressing it, and justify any `#pragma` or `[SuppressMessage]` in the code.
 
 ## The native MAUI wizard

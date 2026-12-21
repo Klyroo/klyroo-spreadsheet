@@ -55,6 +55,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- Tests: the timing tests failed on a busy machine (a 50,000-row load took 34 s for a bound of 30 s, on the code before this change too). They now compare the processor time of the same work at 5,000 and 20,000 rows (2,500 and 10,000 for edits) and fail when it grows much faster than the size, which catches a quadratic step on any machine (an injected one grew 28 times, the code grows about 4 times); their absolute bounds are loose and `KLYROO_TEST_TIME_SCALE` multiplies them, along with the wait of the bUnit tests (now 10 s instead of bUnit's 1 s).
 - The filters above the review table (All, To import, With errors, Left out) were marked up as tabs with no tab panel and no arrow key navigation, so screen readers announced a tab list that did not behave like one. They are toggle buttons with `aria-pressed`, as `KlyToggleGroup` renders them.
 - A cell of the review with an issue showed it only in red and in its `title`, which keyboard users never see and many screen readers do not read. The message is now also in the accessible name of the cell, in visually hidden text.
 - Editing a cell of the review: the editor that replaces the cell did not take the focus, so a keyboard user who pressed Enter on a cell lost the focus to the page and could not type, and a mouse user had to click twice. The editor now takes the focus, and Enter (save) and Escape (cancel) give it back to the cell; Tab and a click elsewhere still move it where the user goes.

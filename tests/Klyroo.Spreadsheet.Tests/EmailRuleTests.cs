@@ -48,7 +48,7 @@ public sealed class EmailRuleTests
         var watch = Stopwatch.StartNew();
         importer.LoadText("Email\n" + cell);
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"The check took {watch.Elapsed}.");
+        Assert.True(watch.Elapsed < TimeBudget.Of(TimeSpan.FromSeconds(30)), $"The check took {watch.Elapsed}.");
         Assert.Equal("email", Assert.Single(importer.AllRows[0].Issues).Code);
     }
 }
