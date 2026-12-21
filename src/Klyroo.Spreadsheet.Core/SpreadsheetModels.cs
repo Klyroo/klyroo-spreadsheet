@@ -576,8 +576,10 @@ public abstract partial class SpreadsheetImporter
 
     /// <summary>
     /// Reads a file and loads it: an <c>.xlsx</c> workbook through <see cref="SpreadsheetXlsxReader"/>, a legacy <c>.xls</c>
-    /// workbook through <see cref="SpreadsheetXlsReader"/>, anything else as delimited text decoded as UTF-8 (with or without
-    /// a byte order mark), or as Latin-1 when the bytes are not valid UTF-8. The content decides for the legacy format: a
+    /// workbook through <see cref="SpreadsheetXlsReader"/>, anything else as delimited text decoded as UTF-16 when it starts with
+    /// a UTF-16 byte order mark, as UTF-8 (with or without a byte order mark), or as Windows-1252 (the ANSI code page of Excel's
+    /// CSV files in Western Europe and the Americas, Latin-1 with the euro sign and typographic punctuation) when the bytes are not
+    /// valid UTF-8. The content decides for the legacy format: a
     /// file that starts with the OLE2 signature is read as <c>.xls</c> whatever its extension, a zip archive named
     /// <c>.xls</c> is read as <c>.xlsx</c>, and a text export named <c>.xls</c> (tab-separated or CSV, as many applications
     /// produce) is read as delimited text. An HTML or XML export named <c>.xls</c> is refused.
@@ -652,17 +654,34 @@ public abstract partial class SpreadsheetImporter
         return true;
     }
 
+    // UTF-16 with a byte order mark (Excel's Unicode Text, the tab-separated reports of ad platforms), then UTF-8, then Windows-1252: the
+    // ANSI code page Excel writes CSV in for Western Europe and the Americas. It is Latin-1 except for 0x80 to 0x9F, where it has the euro
+    // sign and typographic punctuation instead of control characters.
     private static string DecodeText(byte[] bytes)
     {
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
         try
         {
             return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
         }
         catch (DecoderFallbackException)
         {
-            return Encoding.Latin1.GetString(bytes);
+            return string.Create(bytes.Length, bytes, static (chars, source) =>
+            {
+                for (var i = 0; i < source.Length; i++)
+                {
+                    var b = source[i];
+                    chars[i] = b is >= 0x80 and <= 0x9F ? Windows1252High[b - 0x80] : (char)b;
+                }
+            });
         }
     }
+
+    // The characters of bytes 0x80 to 0x9F in Windows-1252. The five bytes it leaves undefined keep their Latin-1 character.
+    private const string Windows1252High =
+        "\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F" +
+        "\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178";
 
     /// <summary>Loads a prepared workbook, replacing any previous file and discarding the user's column choices, answers, edits and discards. Detects the sheet and header row unless the schema forces them.</summary>
     /// <param name="workbook">The workbook, for example built from an Excel reader of your choice.</param>
