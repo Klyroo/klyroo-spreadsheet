@@ -220,6 +220,9 @@ public sealed record SpreadsheetTexts
     /// <summary>The tab of the rows left out, given their count (<c>"Left out (0)"</c>).</summary>
     public Func<int, string> TabDiscarded { get; init; } = n => $"Left out ({SpreadsheetLocales.Grouped(n, ",")})";
 
+    /// <summary>The accessible name of the group of buttons that filter the review rows: all, to import, with errors, left out (<c>"Rows to show"</c>).</summary>
+    public string ReviewFilters { get; init; } = "Rows to show";
+
     /// <summary>The accessible name of the severity filter (<c>"Severity"</c>).</summary>
     public string Severity { get; init; } = "Severity";
 

@@ -67,6 +67,7 @@ public static partial class SpreadsheetLocales
         TabImportable = n => $"待导入 ({Grouped(n, ",")})",
         TabInvalid = n => $"无效 ({Grouped(n, ",")})",
         TabDiscarded = n => $"已排除 ({Grouped(n, ",")})",
+        ReviewFilters = "显示的行",
         Severity = "严重程度",
         AllSeverities = "所有严重程度",
         Errors = "错误",

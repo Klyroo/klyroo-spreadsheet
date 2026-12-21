@@ -1165,6 +1165,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `Restore` (init) | `string` | The button that brings the selected rows back (`"Restore"`). |
 | `RestoreRow` (init) | `string` | The button that brings the inspected row back (`"Restore this row"`). |
 | `ResumeImport` (init) | `string` | The button that continues a cancelled import (`"Resume the import"`). |
+| `ReviewFilters` (init) | `string` | The accessible name of the group of buttons that filter the review rows: all, to import, with errors, left out (`"Rows to show"`). |
 | `RowCount` (init) | `Func<int, string>` | The number of rows that hold an unknown value, given the count (`"3 rows"`). |
 | `RowLimitNotice` (init) | `Func<int, int, string>` | The note shown when rows are past the row limit, given the limit and the number of rows left out (`"Only the first 10,000 rows are imported. Rows left out because of the limit: 2,345."`). |
 | `RowsChecked` (init) | `string` | The state of the checks once they finished (`"The rows were checked"`). |

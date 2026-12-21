@@ -67,6 +67,7 @@ public static partial class SpreadsheetLocales
         TabImportable = n => $"インポート対象 ({Grouped(n, ",")})",
         TabInvalid = n => $"無効 ({Grouped(n, ",")})",
         TabDiscarded = n => $"除外 ({Grouped(n, ",")})",
+        ReviewFilters = "表示する行",
         Severity = "重大度",
         AllSeverities = "すべての重大度",
         Errors = "エラー",

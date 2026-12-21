@@ -659,7 +659,7 @@
             @* Toolbar *@
             <div class="flex flex-wrap items-center justify-between gap-2" data-slot="spreadsheet-toolbar">
                 @* Filters of one table, not tabs with their own panels: toggle buttons, as KlyToggleGroup renders them. *@
-                <div class="flex items-center gap-1" role="group">
+                <div class="flex items-center gap-1" role="group" aria-label="@T.ReviewFilters" data-slot="spreadsheet-review-filters">
                     @foreach (var tab in Enum.GetValues<SpreadsheetReviewTab>())
                     {
                         var active = Importer.ReviewTab == tab;

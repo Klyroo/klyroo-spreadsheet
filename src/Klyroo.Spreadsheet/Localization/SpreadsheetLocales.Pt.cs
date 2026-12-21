@@ -67,6 +67,7 @@ public static partial class SpreadsheetLocales
         TabImportable = n => $"A importar ({Grouped(n, ".")})",
         TabInvalid = n => $"Inválidas ({Grouped(n, ".")})",
         TabDiscarded = n => $"Excluídas ({Grouped(n, ".")})",
+        ReviewFilters = "Linhas a mostrar",
         Severity = "Gravidade",
         AllSeverities = "Todas as gravidades",
         Errors = "Erros",

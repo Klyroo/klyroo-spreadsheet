@@ -67,6 +67,7 @@ public static partial class SpreadsheetLocales
         TabImportable = n => $"К импорту ({Grouped(n, " ")})",
         TabInvalid = n => $"Недопустимые ({Grouped(n, " ")})",
         TabDiscarded = n => $"Исключённые ({Grouped(n, " ")})",
+        ReviewFilters = "Показать строки",
         Severity = "Серьёзность",
         AllSeverities = "Любая серьёзность",
         Errors = "Ошибки",

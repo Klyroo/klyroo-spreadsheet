@@ -67,6 +67,7 @@ public static partial class SpreadsheetLocales
         TabImportable = n => $"للاستيراد ({Grouped(n, ",")})",
         TabInvalid = n => $"غير صالحة ({Grouped(n, ",")})",
         TabDiscarded = n => $"مستبعدة ({Grouped(n, ",")})",
+        ReviewFilters = "الصفوف المعروضة",
         Severity = "الخطورة",
         AllSeverities = "كل مستويات الخطورة",
         Errors = "الأخطاء",

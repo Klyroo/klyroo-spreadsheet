@@ -101,4 +101,21 @@ public sealed class ReviewAccessibilityTests : BunitContext
         Assert.Equal("true", cut.Find("[data-slot=spreadsheet-review-tab][data-tab=invalid]").GetAttribute("aria-pressed"));
         Assert.Equal("false", cut.Find("[data-slot=spreadsheet-review-tab][data-tab=all]").GetAttribute("aria-pressed"));
     }
+
+    [Fact]
+    public void The_group_of_filters_has_a_name_in_every_locale()
+    {
+        var importer = ReviewOf("Name;Age\nAda;36");
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+
+        var group = cut.Find("[data-slot=spreadsheet-review-filters]");
+
+        Assert.Equal("group", group.GetAttribute("role"));
+        Assert.Equal("Rows to show", group.GetAttribute("aria-label"));
+        Assert.Equal("Lignes à afficher", SpreadsheetLocales.Fr.ReviewFilters);
+        foreach (var (code, texts) in SpreadsheetLocales.Tables)
+        {
+            if (code != "en") Assert.NotEqual(SpreadsheetLocales.En.ReviewFilters, texts.ReviewFilters);
+        }
+    }
 }

@@ -56,6 +56,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The group of review filters (All, To import, With errors, Left out) had no accessible name, so a screen reader announced an unnamed group. It is now named by the new `SpreadsheetTexts.ReviewFilters` ("Rows to show"), in the 12 locales.
 - A file size limit that is not a whole number of megabytes was said wrong: `MaxFileSize` (or `maxBytes`) of 500 KB gave "The file is larger than 0 MB.", and 1.5 MB gave "1 MB". The wizard and `LoadFileAsync` now say it in kilobytes then ("500 KB", "1,536 KB"), with the new `SpreadsheetTexts.FileTooLargeKilobytes` in the 12 locales, and keep megabytes for a whole number of them.
 - `LoadFileAsync` held a text file two to three times in memory before parsing it: a `MemoryStream` grown by doubling, a copy of it as an array, then the decoded text. It now copies the stream once, at its size when the stream tells its `Length` (a browser file stream does, though it cannot seek), and decodes the text from that buffer: reading a 4 MB CSV allocates under 14 MB instead of 22.5 MB. A seekable stream larger than `maxBytes` is refused before it is read.
 - Editing a cell of the review rendered the whole review table again on each keystroke (on Blazor Server, a round of rendering and diffing a page of rows for every key). The editor is now a component of its own that keeps the typed text and does not render again; the text reaches the importer on Enter, Tab or blur, as before, and Enter and Escape still give the focus back to the cell.
