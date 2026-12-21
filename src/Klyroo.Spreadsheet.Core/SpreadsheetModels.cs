@@ -597,7 +597,7 @@ public abstract partial class SpreadsheetImporter
     /// <c>.xls</c> is read as <c>.xlsx</c>, and a text export named <c>.xls</c> (tab-separated or CSV, as many applications
     /// produce) is read as delimited text. An HTML or XML export named <c>.xls</c> is refused.
     /// </summary>
-    /// <param name="content">The file content. It is copied to memory, so a browser or network stream can be passed as it is.</param>
+    /// <param name="content">The file content. It is copied to memory once, so a browser or network stream can be passed as it is. When the stream tells its <see cref="Stream.Length"/>, the copy is made at that size, and a file larger than <paramref name="maxBytes"/> is refused before it is read.</param>
     /// <param name="fileName">The file name. Its extension selects the reader, except for a legacy workbook.</param>
     /// <param name="maxBytes">The largest file accepted, in bytes (10 MB by default).</param>
     /// <param name="cancellationToken">Cancels the copy.</param>
@@ -609,7 +609,14 @@ public abstract partial class SpreadsheetImporter
         ArgumentNullException.ThrowIfNull(content);
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
 
-        using var buffer = new MemoryStream();
+        // One copy of the file, at its size when the stream tells it (a browser file stream cannot seek but knows its length). The size
+        // is only a hint for a stream that cannot seek: the copy still grows if more bytes come.
+        var length = LengthHint(content);
+        if (length > maxBytes && content.CanSeek)
+        {
+            throw new InvalidDataException($"The file is larger than {maxBytes / (1024 * 1024)} MB.");
+        }
+        using var buffer = new MemoryStream((int)Math.Min(Math.Clamp(length, 0, maxBytes), Array.MaxLength));
         var chunk = new byte[81920];
         int read;
         while ((read = await content.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
@@ -637,7 +644,7 @@ public abstract partial class SpreadsheetImporter
                 LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName));
                 return;
             }
-            var exported = Decode(buffer.ToArray());
+            var exported = Decode(Content(buffer));
             if (exported.AsSpan().TrimStart(['\uFEFF', ' ', '\t', '\r', '\n']).StartsWith("<"))
             {
                 throw new InvalidDataException("The .xls file is an HTML or XML export, not a workbook. Save it as .xlsx or .csv.");
@@ -654,10 +661,24 @@ public abstract partial class SpreadsheetImporter
             LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName));
             return;
         }
-        LoadText(Decode(buffer.ToArray()), fileName);
+        LoadText(Decode(Content(buffer)), fileName);
     }
 
-    private string Decode(byte[] bytes) => Schema.Encoding is { } encoding ? encoding.GetString(bytes) : DecodeText(bytes);
+    private static long LengthHint(Stream content)
+    {
+        try
+        {
+            return content.CanSeek ? content.Length - content.Position : content.Length;
+        }
+        catch (NotSupportedException)
+        {
+            return 0;
+        }
+    }
+
+    private static ReadOnlySpan<byte> Content(MemoryStream buffer) => buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+
+    private string Decode(ReadOnlySpan<byte> bytes) => Schema.Encoding is { } encoding ? encoding.GetString(bytes) : DecodeText(bytes);
 
     // Text has no control characters other than tab, line breaks and form feed: anything else is a damaged or unknown binary file.
     private static bool IsPlainText(string text)
@@ -672,10 +693,10 @@ public abstract partial class SpreadsheetImporter
     // UTF-16 with a byte order mark (Excel's Unicode Text, the tab-separated reports of ad platforms), then UTF-8, then Windows-1252: the
     // ANSI code page Excel writes CSV in for Western Europe and the Americas. It is Latin-1 except for 0x80 to 0x9F, where it has the euro
     // sign and typographic punctuation instead of control characters.
-    private static string DecodeText(byte[] bytes)
+    private static string DecodeText(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) return Encoding.Unicode.GetString(bytes[2..]);
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) return Encoding.BigEndianUnicode.GetString(bytes[2..]);
         try
         {
             return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
