@@ -18,6 +18,9 @@ public static class SpreadsheetXlsxReader
     /// <summary>The largest uncompressed size of one part of the file, 256 MB, beyond which the file is refused.</summary>
     public const long MaxPartLength = 256L * 1024 * 1024;
 
+    // The last column of a worksheet, XFD.
+    private const int MaxColumns = 16384;
+
     private const string RelationshipNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     /// <summary>Reads a workbook.</summary>
@@ -25,12 +28,25 @@ public static class SpreadsheetXlsxReader
     /// <param name="fileName">The file name, kept as <see cref="SpreadsheetWorkbook.Name"/>.</param>
     /// <returns>The workbook, with <see cref="SpreadsheetWorkbook.InvariantNumbers"/> set.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidDataException">The content is not an <c>.xlsx</c> workbook, or a part is larger than <see cref="MaxPartLength"/>.</exception>
+    /// <exception cref="InvalidDataException">The content is not an <c>.xlsx</c> workbook (a damaged archive, or a part that is not well-formed XML or declares a document type), or a part is larger than <see cref="MaxPartLength"/>.</exception>
     public static SpreadsheetWorkbook Read(Stream stream, string fileName) => Read(stream, fileName, MaxPartLength);
 
     internal static SpreadsheetWorkbook Read(Stream stream, string fileName, long maxPartLength)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        try
+        {
+            return ReadArchive(stream, fileName, maxPartLength);
+        }
+        catch (XmlException ex)
+        {
+            // Malformed XML, and a DTD (refused so that no entity is ever expanded), are damaged files like any other: callers catch InvalidDataException.
+            throw new InvalidDataException("The file is not a valid .xlsx workbook: a part of it is not well-formed XML.", ex);
+        }
+    }
+
+    private static SpreadsheetWorkbook ReadArchive(Stream stream, string fileName, long maxPartLength)
+    {
         ZipArchive zip;
         try
         {
@@ -317,7 +333,8 @@ public static class SpreadsheetXlsxReader
         return raw;
     }
 
-    // "BC12" -> 54 (0-based). Null when the reference has no column letters.
+    // "BC12" -> 54 (0-based). Null when the reference has no column letters. A column past XFD, the last one of Excel, is refused
+    // before the index can overflow.
     private static int? ColumnIndex(string? reference)
     {
         if (string.IsNullOrEmpty(reference)) return null;
@@ -329,6 +346,7 @@ public static class SpreadsheetXlsxReader
             else if (c is >= 'a' and <= 'z') index = index * 26 + (c - 'a' + 1);
             else break;
             letters++;
+            if (index > MaxColumns) throw new InvalidDataException("The workbook is corrupt: a cell lies past the last column of a worksheet.");
         }
         return letters == 0 ? null : index - 1;
     }

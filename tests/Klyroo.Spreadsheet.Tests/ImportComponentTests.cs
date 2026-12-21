@@ -45,6 +45,19 @@ public sealed class ImportComponentTests : BunitContext
     }
 
     [Fact]
+    public void A_damaged_xlsx_file_shows_an_error_instead_of_failing_the_event_handler()
+    {
+        var importer = NewImporter();
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+        using var file = XlsxHostileFileTests.Xlsx(("xl/workbook.xml", "<workbook><sheets><sheet"));
+
+        cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary(file.ToArray(), "broken.xlsx"));
+
+        cut.WaitForAssertion(() => Assert.Contains(".xlsx", cut.Find("[data-slot=spreadsheet-file-error]").TextContent, StringComparison.Ordinal));
+        Assert.False(importer.FileLoaded);
+    }
+
+    [Fact]
     public void Pasted_rows_are_loaded_and_column_groups_and_descriptions_show()
     {
         var importer = NewImporter();
