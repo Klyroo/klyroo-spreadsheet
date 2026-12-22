@@ -68,6 +68,8 @@ public static partial class SpreadsheetLocales
         TabInvalid = n => $"Ongeldig ({Grouped(n, ".")})",
         TabDiscarded = n => $"Overgeslagen ({Grouped(n, ".")})",
         ReviewFilters = "Rijen om te tonen",
+        ReviewGrid = "Rijen van het bestand",
+        ReviewGridKeys = "De pijltjestoetsen gaan van cel naar cel. Enter of F2 bewerkt een cel, en typen vervangt de waarde. Page Up en Page Down wisselen van pagina.",
         Severity = "Ernst",
         AllSeverities = "Alle niveaus",
         Errors = "Fouten",

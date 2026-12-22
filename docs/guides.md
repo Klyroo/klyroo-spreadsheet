@@ -14,6 +14,7 @@ Each guide solves one task and assumes you read [Getting started](getting-starte
 - [Read an Excel file](#read-an-excel-file)
 - [Let users paste rows in Blazor](#let-users-paste-rows-in-blazor)
 - [Import large files](#import-large-files)
+- [Edit the review with the keyboard](#edit-the-review-with-the-keyboard)
 - [Export a template and the invalid rows](#export-a-template-and-the-invalid-rows)
 - [Test an import](#test-an-import)
 
@@ -544,6 +545,32 @@ Cap the import with `SpreadsheetSchema.MaxRows`, or with the `MaxRows` parameter
 ```
 
 Headless, set `importer.DefaultMaxRows` for the same effect, and read `EffectiveMaxRows` and `LimitedRowCount` to tell your own users.
+
+## Edit the review with the keyboard
+
+Goal: let users move through the review table and fix cells the way they do in a spreadsheet, without a Tab stop per cell.
+
+By default every check box and cell of the review table is a stop of the Tab key: a page of 50 rows and four columns is 300 stops. Set `KeyboardNavigation` to `Grid` and the table becomes an ARIA grid with one cell in the Tab order (a roving tabindex), like `KeyboardNavigation="Grid"` on the table of Klyroo.Table:
+
+```razor
+<KlySpreadsheetImport Importer="_importer" KeyboardNavigation="SpreadsheetKeyboardNavigation.Grid" />
+```
+
+| Key | In the grid |
+| :--- | :--- |
+| Arrows | Move to the next cell (right to left pages swap Left and Right). |
+| Home, End | First and last cell of the row; with Ctrl, of the first and last row of the page. |
+| PageUp, PageDown | A screen of rows up or down; from the first or last row of the page, the previous or next page, at the same column. |
+| Enter, F2 | Edit the cell, with its value and the caret at its end. Enter on the row number opens the row inspector, as a click does. |
+| A character | Edit the cell, starting with that character (the value is replaced, as in Excel). Backspace starts with an empty value. |
+| Space | Tick the check box of the row, or edit the cell with its value. |
+| Enter in the editor | Commit and move down (Shift+Enter: up). |
+| Tab in the editor | Commit and move right (Shift+Tab: left). |
+| Escape in the editor | Cancel and stay on the cell. |
+
+The focus goes to the control of a cell (its check box, the button of its row number or of its value), or to the cell itself when it has none or the row is left out. It stays on the grid when a render takes it away: after a commit that moves the row out of the current filter (a row fixed under "With errors"), the focus stays at its place, on the row that took it; after a row is left out, it goes to the nearest cell. The keys are handled in the browser, with no round trip per key, and the characters typed before the editor appears (a round trip on Blazor Server) are kept. Controls outside the table (filters, pager, selection bar) keep their own keys. The table is named by `SpreadsheetTexts.ReviewGrid` and described by `ReviewGridKeys`, which screen readers read when the focus enters it, and its rows carry `aria-rowindex` across pages ("row 52 of 300").
+
+The mode is off by default, so the Tab order of existing apps does not change, and it is interactive only: a static or prerendered table stays a plain table. A character typed through an input method editor (Chinese, Japanese) or a dead key does not start editing: use Enter or F2 first.
 
 ## Export a template and the invalid rows
 

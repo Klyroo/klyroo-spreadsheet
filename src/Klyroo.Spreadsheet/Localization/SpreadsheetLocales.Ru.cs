@@ -68,6 +68,8 @@ public static partial class SpreadsheetLocales
         TabInvalid = n => $"Недопустимые ({Grouped(n, " ")})",
         TabDiscarded = n => $"Исключённые ({Grouped(n, " ")})",
         ReviewFilters = "Показать строки",
+        ReviewGrid = "Строки файла",
+        ReviewGridKeys = "Стрелки переходят от ячейки к ячейке. Enter или F2 изменяет ячейку, ввод текста заменяет её значение. Page Up и Page Down листают страницы.",
         Severity = "Серьёзность",
         AllSeverities = "Любая серьёзность",
         Errors = "Ошибки",

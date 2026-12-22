@@ -68,6 +68,8 @@ public static partial class SpreadsheetLocales
         TabInvalid = n => $"Ungültig ({Grouped(n, ".")})",
         TabDiscarded = n => $"Ausgelassen ({Grouped(n, ".")})",
         ReviewFilters = "Anzuzeigende Zeilen",
+        ReviewGrid = "Zeilen der Datei",
+        ReviewGridKeys = "Die Pfeiltasten wechseln zwischen den Zellen. Eingabe oder F2 bearbeitet eine Zelle, und Tippen ersetzt ihren Wert. Bild auf und Bild ab wechseln die Seite.",
         Severity = "Schweregrad",
         AllSeverities = "Alle Schweregrade",
         Errors = "Fehler",

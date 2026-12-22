@@ -223,6 +223,12 @@ public sealed record SpreadsheetTexts
     /// <summary>The accessible name of the group of buttons that filter the review rows: all, to import, with errors, left out (<c>"Rows to show"</c>).</summary>
     public string ReviewFilters { get; init; } = "Rows to show";
 
+    /// <summary>The accessible name of the review table in the grid keyboard mode (<see cref="KlySpreadsheetImport.KeyboardNavigation"/>) (<c>"Rows of the file"</c>).</summary>
+    public string ReviewGrid { get; init; } = "Rows of the file";
+
+    /// <summary>The description of the review table in the grid keyboard mode, read by screen readers when the focus enters it: the keys that move and edit (<c>"Arrow keys move between cells. Enter or F2 edits a cell, and typing replaces its value. Page Up and Page Down change the page."</c>).</summary>
+    public string ReviewGridKeys { get; init; } = "Arrow keys move between cells. Enter or F2 edits a cell, and typing replaces its value. Page Up and Page Down change the page.";
+
     /// <summary>The accessible name of the severity filter (<c>"Severity"</c>).</summary>
     public string Severity { get; init; } = "Severity";
 

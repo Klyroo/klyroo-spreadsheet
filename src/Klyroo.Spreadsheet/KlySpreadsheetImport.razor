@@ -10,7 +10,7 @@
     var steps = Importer.GetSteps();
     var currentStep = steps.FirstOrDefault(s => s.Key == Importer.CurrentStepKey) ?? steps[0];
 
-    <div class="@RootClass" data-slot="spreadsheet-import" data-step="@currentStep.Key" @attributes="AdditionalAttributes">
+    <div @ref="_root" class="@RootClass" data-slot="spreadsheet-import" data-step="@currentStep.Key" @attributes="AdditionalAttributes">
         @* Wizard Header *@
         <header class="flex flex-wrap items-center justify-between gap-3 border-b border-(--klyroo-border) pb-3" data-slot="spreadsheet-header">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -195,8 +195,28 @@
     [Parameter] public EventCallback<SpreadsheetDownload> OnDownload { get; set; }
     /// <summary>Called with the current <see cref="SpreadsheetMappingProfile"/> when the user changes the column mapping or answers a value question (and when your code does it through the importer), so the app can store it and give it back through <see cref="SpreadsheetImporter.SavedMapping"/>. It is not called when a file is loaded or when a saved mapping is applied automatically.</summary>
     [Parameter] public EventCallback<SpreadsheetMappingProfile> OnMappingProfileChanged { get; set; }
+    /// <summary>
+    /// How the keyboard moves through the review table (<see cref="SpreadsheetKeyboardNavigation.None"/> by default: every check box and cell is a stop of the Tab key).
+    /// <see cref="SpreadsheetKeyboardNavigation.Grid"/> makes it an ARIA grid with one cell in the Tab order (a roving tabindex), edited the way a spreadsheet is: the arrows move
+    /// from cell to cell, Home and End go to the ends of the row and, with Ctrl, of the page, PageUp and PageDown move by a screen of rows and, from the first or last row of the
+    /// page, turn the page. Enter or F2 edits the cell, typing a character starts editing with that character (Backspace with an empty value), Enter commits and moves down
+    /// (Shift+Enter up), Tab commits and moves right (Shift+Tab left), and Escape cancels; the focus stays on the grid when the page or the rows change. The keys are handled
+    /// in the browser, with no round trip. Interactive only.
+    /// </summary>
+    [Parameter] public SpreadsheetKeyboardNavigation KeyboardNavigation { get; set; }
     /// <summary>Shows the step bar and the Back, Continue and Import buttons. When <see langword="false"/> only the current step is rendered and your code moves between steps with the importer's step methods.</summary>
     [Parameter] public bool Wizard { get; set; } = true;
+
+    // RendererInfo is read only in the grid mode: a test host that does not set it would throw otherwise.
+    private bool GridKeys => KeyboardNavigation == SpreadsheetKeyboardNavigation.Grid && RendererInfo.IsInteractive;
+
+    // The cell the arrows land on shows where the focus is, whether the focus is on the cell or on its control.
+    private const string GridCellClass = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--klyroo-primary)";
+
+    private ElementReference _root;
+    private bool _gridStarted;
+    // The id of the description of the grid, unique per component on the page.
+    private readonly string _gridKeysId = $"kly-ss-grid-keys-{Guid.NewGuid():N}";
 
     // The texts of the current locale, with the changes made in AddKlyrooSpreadsheet.
     private SpreadsheetTexts T => Options.Extension<KlyrooSpreadsheetOptions>().ResolveTexts(CurrentLocale.Code);
@@ -744,42 +764,60 @@
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 <div class="@(Importer.InspectedRow is not null ? "lg:col-span-8" : "lg:col-span-12") overflow-x-auto rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg) bg-no-repeat [background-image:linear-gradient(var(--klyroo-bg),var(--klyroo-bg)),linear-gradient(var(--klyroo-bg),var(--klyroo-bg)),linear-gradient(to_right,color-mix(in_oklab,var(--klyroo-text)_30%,transparent),color-mix(in_oklab,var(--klyroo-text)_10%,transparent)_40%,transparent),linear-gradient(to_left,color-mix(in_oklab,var(--klyroo-text)_30%,transparent),color-mix(in_oklab,var(--klyroo-text)_10%,transparent)_40%,transparent)] [background-position:left_top,right_top,left_top,right_top] [background-size:2.5rem_100%,2.5rem_100%,2.5rem_100%,2.5rem_100%] [background-attachment:local,local,scroll,scroll]"
                      data-slot="spreadsheet-table">
-                    <table class="min-w-full text-xs">
+                    @{
+                        var gridKeys = GridKeys;
+                        var tabStop = gridKeys ? "-1" : null;
+                        var firstRowIndex = Importer.ReviewPage * Importer.ReviewPageSize + 2;
+                    }
+                    @if (gridKeys)
+                    {
+                        <p class="sr-only" id="@_gridKeysId" data-slot="spreadsheet-grid-keys">@T.ReviewGridKeys</p>
+                    }
+                    @* In the grid mode one cell at a time is a stop of the Tab key (the browser side moves it: klyroo-spreadsheet.js, gridNavigation). Rows are numbered
+                       across the pages, so a screen reader says "row 52 of 300" on the second page. *@
+                    <table class="min-w-full text-xs"
+                           role="@(gridKeys ? "grid" : null)"
+                           data-kly-grid="@(gridKeys ? "true" : null)"
+                           aria-label="@(gridKeys ? T.ReviewGrid : null)"
+                           aria-describedby="@(gridKeys ? _gridKeysId : null)"
+                           aria-rowcount="@(gridKeys ? Importer.VisibleReviewRows.Count + 1 : null)"
+                           data-slot="spreadsheet-grid">
                         <thead class="border-b border-(--klyroo-border) bg-(--klyroo-bg-muted) font-semibold text-(--klyroo-text-muted)">
-                            <tr>
-                                <th scope="col" class="w-8 px-2.5 py-2 text-start">
-                                    <input type="checkbox" aria-label="@T.SelectPageRows"
+                            <tr aria-rowindex="@(gridKeys ? 1 : null)">
+                                <th scope="col" class="@GridCellClass w-8 px-2.5 py-2 text-start">
+                                    <input type="checkbox" aria-label="@T.SelectPageRows" tabindex="@tabStop"
                                            checked="@(Importer.ReviewPageRows.Count > 0 && Importer.ReviewPageRows.All(r => Importer.SelectedRowIndexes.Contains(r.Index)))"
                                            data-slot="spreadsheet-select-all"
                                            @onchange="@(e => SelectVisibleRows(e.Value is true))" />
                                 </th>
-                                <th scope="col" class="w-16 px-2.5 py-2 text-start">@T.ColumnRow</th>
-                                <th scope="col" class="w-24 px-2.5 py-2 text-start">@T.ColumnStatus</th>
+                                <th scope="col" class="@GridCellClass w-16 px-2.5 py-2 text-start">@T.ColumnRow</th>
+                                <th scope="col" class="@GridCellClass w-24 px-2.5 py-2 text-start">@T.ColumnStatus</th>
                                 @foreach (var f in Importer.Fields)
                                 {
-                                    <th scope="col" class="px-3 py-2 text-start">@f.Column.EffectiveLabel</th>
+                                    <th scope="col" class="@GridCellClass px-3 py-2 text-start">@f.Column.EffectiveLabel</th>
                                 }
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-(--klyroo-border)">
                             @{ ForgetCellTriggersOfOtherRows(); }
-                            @foreach (var row in Importer.ReviewPageRows)
+                            @foreach (var (row, position) in Importer.ReviewPageRows.Select((r, i) => (r, i)))
                             {
                                 var isDiscarded = row.DiscardReason is not null;
                                 var isAccepted = Importer.IsRowAccepted(row.Index);
                                 <tr class="@(isDiscarded ? "line-through opacity-60" : "")"
+                                    aria-rowindex="@(gridKeys ? firstRowIndex + position : null)"
                                     data-slot="spreadsheet-row"
                                     data-index="@row.Index"
                                     data-status="@(isAccepted ? "imported" : row.Status.ToString().ToLowerInvariant())">
-                                    <td class="px-2.5 py-1.5">
-                                        <input type="checkbox" aria-label="@T.SelectRow(row.RowNumber)"
+                                    <td class="@GridCellClass px-2.5 py-1.5">
+                                        <input type="checkbox" aria-label="@T.SelectRow(row.RowNumber)" tabindex="@tabStop"
                                                checked="@Importer.SelectedRowIndexes.Contains(row.Index)"
                                                data-slot="spreadsheet-row-select"
                                                disabled="@isAccepted"
                                                @onchange="@(e => Importer.ToggleRowSelection(row.Index, e.Value is true))" />
                                     </td>
-                                    <td class="px-2.5 py-1.5">
-                                        <button type="button"
+                                    <td class="@GridCellClass px-2.5 py-1.5">
+                                        <button type="button" tabindex="@tabStop"
                                                 class="font-mono font-semibold text-(--klyroo-primary-text) hover:underline"
                                                 aria-label="@T.InspectRow(row.RowNumber)"
                                                 data-slot="spreadsheet-inspect-button"
@@ -787,7 +825,7 @@
                                             #@row.RowNumber
                                         </button>
                                     </td>
-                                    <td class="px-2.5 py-1.5">
+                                    <td class="@GridCellClass px-2.5 py-1.5">
                                         <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold @(isAccepted ? "bg-(--klyroo-bg-muted) text-(--klyroo-text-muted)" : row.Status == SpreadsheetRowStatus.Blocking ? "bg-(--klyroo-error)/15 text-(--klyroo-error-text)" : row.Status == SpreadsheetRowStatus.Warning ? "bg-(--klyroo-warning)/15 text-(--klyroo-warning-text)" : "bg-(--klyroo-success)/15 text-(--klyroo-success-text)")"
                                               data-slot="spreadsheet-row-status">
                                             @(isAccepted ? T.StatusImported : T.StatusText(row.Status))
@@ -797,14 +835,14 @@
                                     {
                                         row.Cells.TryGetValue(f.Column.Key, out var cell);
                                         var isEditing = _editingCell == (row.Index, f.Column.Key);
-                                        <td class="px-3 py-1.5" data-slot="spreadsheet-cell" data-field="@f.Column.Key" data-edited="@(cell?.Edited == true ? "true" : null)">
+                                        <td class="@GridCellClass px-3 py-1.5" data-slot="spreadsheet-cell" data-field="@f.Column.Key" data-edited="@(cell?.Edited == true ? "true" : null)">
                                             @if (isEditing)
                                             {
                                                 @RenderCellEditor(row.Index, f.Column.Key, f.Column.EffectiveLabel)
                                             }
                                             else
                                             {
-                                                <button type="button"
+                                                <button type="button" tabindex="@tabStop"
                                                         @ref="_cellTriggers[(row.Index, f.Column.Key)]"
                                                         disabled="@(isDiscarded || isAccepted || Importer.SubmitStatus == SpreadsheetSubmitStatus.Running || !f.Column.Editable)"
                                                         class="flex w-full items-center justify-between gap-1 text-start @(cell?.Issue is not null ? "text-(--klyroo-error-text) font-semibold" : "text-(--klyroo-text)")"
@@ -1125,7 +1163,7 @@
         }
         try
         {
-            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
             await module.InvokeVoidAsync("downloadText", file.FileName, file.Content, file.MimeType);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
@@ -1211,14 +1249,15 @@
         if (_editingCell != (rowIndex, fieldKey)) return;
         _editingCell = null;
         Importer.EditCell(rowIndex, fieldKey, text);
-        if (refocus) _focusCellTrigger = (rowIndex, fieldKey);
+        // In the grid mode the browser side moves the focus (Enter down, Tab right), so .NET does not put it back on the cell.
+        if (refocus && !GridKeys) _focusCellTrigger = (rowIndex, fieldKey);
     }
 
     private void CancelCellEdit(int rowIndex, string fieldKey)
     {
         if (_editingCell != (rowIndex, fieldKey)) return;
         _editingCell = null;
-        _focusCellTrigger = (rowIndex, fieldKey);
+        if (!GridKeys) _focusCellTrigger = (rowIndex, fieldKey);
     }
 
     // The editor replaces the cell's button and takes the focus when it opens (SpreadsheetCellEditor); Enter and Escape give the focus
@@ -1241,12 +1280,33 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!_gridStarted && GridKeys)
+        {
+            _gridStarted = true;
+            await StartGridNavigationAsync();
+        }
         if (_focusCellTrigger is { } cell && _editingCell is null)
         {
             _focusCellTrigger = null;
             if (_cellTriggers.TryGetValue(cell, out var trigger)) await FocusAsync(trigger);
         }
     }
+
+    // The keys of the grid mode are handled in the browser (no round trip per key): the root listens once, whatever review table it holds later.
+    private async Task StartGridNavigationAsync()
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            await module.InvokeVoidAsync("gridNavigation", _root);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            // No browser side (a prerender, a circuit that ended): the table stays usable with the mouse and the Tab key of its cells.
+        }
+    }
+
+    private const string ModulePath = "./_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js";
 
     private static async Task FocusAsync(ElementReference element)
     {

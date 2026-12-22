@@ -67,6 +67,8 @@ public static partial class SpreadsheetLocales
         TabInvalid = n => $"En erreur ({Grouped(n, " ")})",
         TabDiscarded = n => $"Exclues ({Grouped(n, " ")})",
         ReviewFilters = "Lignes à afficher",
+        ReviewGrid = "Lignes du fichier",
+        ReviewGridKeys = "Les flèches passent d’une cellule à l’autre. Entrée ou F2 modifie une cellule, et la saisie remplace sa valeur. Page précédente et Page suivante changent de page.",
         Severity = "Gravité",
         AllSeverities = "Toutes les gravités",
         Errors = "Erreurs",

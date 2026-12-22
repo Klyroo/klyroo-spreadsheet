@@ -68,6 +68,8 @@ public static partial class SpreadsheetLocales
         TabInvalid = n => $"Non valide ({Grouped(n, ".")})",
         TabDiscarded = n => $"Escluse ({Grouped(n, ".")})",
         ReviewFilters = "Righe da mostrare",
+        ReviewGrid = "Righe del file",
+        ReviewGridKeys = "Le frecce passano da una cella all’altra. Invio o F2 modifica una cella, e digitare ne sostituisce il valore. Pag su e Pag giù cambiano pagina.",
         Severity = "Gravità",
         AllSeverities = "Tutte le gravità",
         Errors = "Errori",

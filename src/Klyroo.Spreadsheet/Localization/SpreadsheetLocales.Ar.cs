@@ -68,6 +68,8 @@ public static partial class SpreadsheetLocales
         TabInvalid = n => $"غير صالحة ({Grouped(n, ",")})",
         TabDiscarded = n => $"مستبعدة ({Grouped(n, ",")})",
         ReviewFilters = "الصفوف المعروضة",
+        ReviewGrid = "صفوف الملف",
+        ReviewGridKeys = "تنتقل الأسهم من خلية إلى أخرى. يحرر Enter أو F2 الخلية، والكتابة تستبدل قيمتها. يغيّر Page Up وPage Down الصفحة.",
         Severity = "الخطورة",
         AllSeverities = "كل مستويات الخطورة",
         Errors = "الأخطاء",

@@ -68,6 +68,8 @@ public static partial class SpreadsheetLocales
         TabInvalid = n => $"無効 ({Grouped(n, ",")})",
         TabDiscarded = n => $"除外 ({Grouped(n, ",")})",
         ReviewFilters = "表示する行",
+        ReviewGrid = "ファイルの行",
+        ReviewGridKeys = "矢印キーでセル間を移動します。Enter または F2 でセルを編集し、文字を入力すると値が置き換わります。Page Up と Page Down でページを切り替えます。",
         Severity = "重大度",
         AllSeverities = "すべての重大度",
         Errors = "エラー",

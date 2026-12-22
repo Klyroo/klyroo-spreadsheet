@@ -68,6 +68,8 @@ public static partial class SpreadsheetLocales
         TabInvalid = n => $"无效 ({Grouped(n, ",")})",
         TabDiscarded = n => $"已排除 ({Grouped(n, ",")})",
         ReviewFilters = "显示的行",
+        ReviewGrid = "文件中的行",
+        ReviewGridKeys = "方向键在单元格之间移动。按 Enter 或 F2 编辑单元格，直接输入会替换其值。Page Up 和 Page Down 切换页面。",
         Severity = "严重程度",
         AllSeverities = "所有严重程度",
         Errors = "错误",

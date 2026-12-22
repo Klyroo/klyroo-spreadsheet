@@ -40,6 +40,8 @@ For anything larger than a bug fix (a new column kind, a new parameter, a change
    dotnet test Klyroo.Spreadsheet.slnx -c Release --no-build
    ```
 
+   The browser script of the wizard (`src/Klyroo.Spreadsheet/wwwroot/klyroo-spreadsheet.js`: downloads, the keys of the grid mode) has its own tests, which need Node.js 20 or later and nothing to install: `node --test tests/js/`.
+
 4. **Branch, change, test.** Name the branch after the change (`fix/header-detection-blank-row`, `docs/paste-example`), make the change with a test, and run the tests again.
 
 5. **Format and open the pull request.** Run `dotnet format Klyroo.Spreadsheet.slnx --include src/ tests/` on the files you touched, push, and open a pull request against `main`. The template lists what the reviewer will check.
