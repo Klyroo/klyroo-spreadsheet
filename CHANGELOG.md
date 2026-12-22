@@ -61,6 +61,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- With `KeyboardNavigation="Grid"` on WebAssembly, Enter in a cell editor committed the value and opened the editor of the cell below as well: the commit rendered while the keydown was still dispatched, the focus moved to the value below, and the browser activated it with the same Enter. The grid now prevents the default action of Enter in the editor, as it did for Tab (.NET still commits on it).
 - Klyroo.Spreadsheet.Maui said a file size limit that is not a whole number of megabytes wrong ("The file is larger than 0 MB." for 500 KB), as the Blazor wizard did. It now says it in kilobytes.
 - The review kept a reference to every cell button it had rendered since it opened (used to give the focus back after an edit), so moving through the pages of a large file piled them up: 160 for a 50-row page of two columns after three page changes. It now drops them when the rows shown change, and keeps at most one page.
 - The group of review filters (All, To import, With errors, Left out) had no accessible name, so a screen reader announced an unnamed group. It is now named by the new `SpreadsheetTexts.ReviewFilters` ("Rows to show"), in the 12 locales.

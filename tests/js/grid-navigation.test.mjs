@@ -344,7 +344,8 @@ test('in the editor, Enter commits and moves down, Shift+Enter up, Tab right, Sh
         grid.render();
         const editor = editorOf(grid);
         const event = press(grid, key, extra, editor);
-        assert.equal(event.defaultPrevented, key === 'Tab', key);      // Tab must not leave the grid; the others are .NET's
+        // Tab must not leave the grid, and Enter must not activate the value the focus lands on after the commit; Escape is .NET's alone.
+        assert.equal(event.defaultPrevented, key !== 'Escape', key);
         grid.render();                                                     // the editor is still open: nothing moves yet
         assert.equal(document.activeElement, editor);
         grid.close();                                                   // .NET commits (or cancels) and renders

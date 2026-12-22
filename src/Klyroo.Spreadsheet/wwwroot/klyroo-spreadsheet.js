@@ -127,7 +127,9 @@ function gridEditorKey(table, state, cell, editor, event) {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   let row = 0, col = 0;
   switch (event.key) {
-    case 'Enter': row = event.shiftKey ? -1 : 1; break;
+    // .NET commits on this keydown all the same. Without preventDefault, a commit rendered while the event is still dispatched (WebAssembly) moves
+    // the focus to the value below, and the browser then activates it with this same Enter: its editor opened too.
+    case 'Enter': event.preventDefault(); row = event.shiftKey ? -1 : 1; break;
     case 'Tab': event.preventDefault(); col = event.shiftKey ? -1 : 1; break;
     case 'Escape': break;
     default: return;
