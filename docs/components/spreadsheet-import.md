@@ -123,6 +123,47 @@ Paste is LoadText with the default name clipboard.tsv, and cells copied from Exc
 }
 ```
 
+### Edit the review with the keyboard
+
+KeyboardNavigation="Grid" makes the review table an ARIA grid with one Tab stop: the arrows, Home and End (with Ctrl, of the first and last row of the page) and Page Up and Page Down move the active cell, and Page Up and Page Down from the first or last row of the page change the page. A character edits the cell starting with it, Enter or F2 edits it with its value, Enter in the editor commits and moves down, Escape cancels, and Space ticks the check box of the row. The 7th row has an age that is not a number; under the Invalid tab the grid still has its Tab stop. The keys work once the page is interactive: a static table stays a plain table.
+
+```razor demo="SpreadsheetGridExample"
+<div class="flex w-full flex-col gap-3" data-testid="spreadsheet-grid">
+    <KlySpreadsheetImport Importer="_importer" Title="Import people" PageSize="25" KeyboardNavigation="SpreadsheetKeyboardNavigation.Grid" />
+    <p class="m-0 text-sm text-(--klyroo-text-muted)" data-testid="spreadsheet-grid-ages">Ages of the first rows: @string.Join(", ", _importer.AllRows.Take(5).Select(r => r.Cells.TryGetValue("age", out var cell) ? cell.Text : ""))</p>
+</div>
+
+@code {
+    public sealed class Person
+    {
+        public string? Name { get; set; }
+        public int? Age { get; set; }
+    }
+
+    // 40 people; the 7th has an age that is not a number, so the review starts with one invalid row.
+    private static readonly string Csv = "Name;Age\n" + string.Join('\n', Enumerable.Range(0, 40).Select(i => i == 6 ? "P6;six" : $"P{i};{i}"));
+
+    private SpreadsheetImporter<Person> _importer = default!;
+
+    protected override void OnInitialized()
+    {
+        _importer = new SpreadsheetImporter<Person>(SpreadsheetSchema.For<Person>(s =>
+        {
+            s.Column(r => r.Name, c => c.Key("name").Label("Name").Required());
+            s.Column(r => r.Age, c => c.Key("age").Label("Age"));
+            s.OnSubmit = _ => Task.FromResult<IReadOnlyList<SpreadsheetRejectedRow>?>(null);
+        }));
+        _importer.LoadText(Csv, "people.csv");
+        // Straight to the review: the file has no column or value to resolve.
+        while (_importer.CurrentStepKey != "review" && _importer.NextStep())
+        {
+        }
+        // The text under the wizard follows the edits.
+        _importer.Changed += () => _ = InvokeAsync(StateHasChanged);
+    }
+}
+```
+
 ## API
 
 ### `KlySpreadsheetImport`
