@@ -894,6 +894,52 @@ public abstract partial class SpreadsheetImporter
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Replaces a value in every cell of one column, as if the user had edited each cell that changes with <see cref="EditCell"/>: the edits are kept
+    /// the same way (<see cref="SpreadsheetCellView.Edited"/>, <see cref="RevertCell"/> restores the file text of one cell), a server rejection of a
+    /// changed row is cleared, and the changed rows are checked again at once, with one <see cref="Changed"/> event for the whole column.
+    /// </summary>
+    /// <remarks>
+    /// The cell text matched is the one the review shows in the editor (<see cref="SpreadsheetCellView.Text"/>: an earlier edit, else the file text),
+    /// not the option label of a select column. Rows left out are changed too, so a row brought back reads the same as the others; rows the server
+    /// accepted, and every row while a submit runs, are not. Like <see cref="EditCell"/>, it does not check <see cref="SpreadsheetColumnSchema.Editable"/>:
+    /// a UI offers it on the columns it lets the user edit.
+    /// </remarks>
+    /// <param name="fieldKey">The key of the column.</param>
+    /// <param name="find">The value to look for. Empty with <see cref="SpreadsheetReplaceMatch.WholeCell"/>: the empty cells.</param>
+    /// <param name="replacement">The text to put instead, trimmed in a whole cell like the text of <see cref="EditCell"/>. Empty clears what was found.</param>
+    /// <param name="match">Whether <paramref name="find"/> is the whole cell (the default) or a part of it.</param>
+    /// <returns>The number of cells that changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldKey"/>, <paramref name="find"/> or <paramref name="replacement"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">No column has the key <paramref name="fieldKey"/>, <paramref name="find"/> is empty with <see cref="SpreadsheetReplaceMatch.Part"/>, or <paramref name="match"/> is not a defined value.</exception>
+    public int ReplaceInColumn(string fieldKey, string find, string replacement, SpreadsheetReplaceMatch match = SpreadsheetReplaceMatch.WholeCell)
+    {
+        ArgumentNullException.ThrowIfNull(fieldKey);
+        ArgumentNullException.ThrowIfNull(find);
+        ArgumentNullException.ThrowIfNull(replacement);
+        if (!Enum.IsDefined(match)) throw new ArgumentException($"{match} is not a SpreadsheetReplaceMatch.", nameof(match));
+        if (match == SpreadsheetReplaceMatch.Part && find.Length == 0) throw new ArgumentException("The text to find inside the cells is empty.", nameof(find));
+        if (!Fields.Any(f => string.Equals(f.Column.Key, fieldKey, StringComparison.Ordinal))) throw new ArgumentException($"No column has the key '{fieldKey}'.", nameof(fieldKey));
+
+        var wanted = find.Trim();
+        var changed = new List<int>();
+        foreach (var row in AllRows)
+        {
+            if (RowLocked(row.Index) || !row.Cells.TryGetValue(fieldKey, out var cell)) continue;
+            var text = match == SpreadsheetReplaceMatch.WholeCell
+                ? string.Equals(cell.Text.Trim(), wanted, StringComparison.OrdinalIgnoreCase) ? replacement.Trim() : cell.Text
+                : cell.Text.Replace(find, replacement, StringComparison.OrdinalIgnoreCase).Trim();
+            if (string.Equals(text, cell.Text, StringComparison.Ordinal)) continue;
+            _edits[(row.Index, fieldKey)] = text;
+            _serverRejections.Remove(row.Index);
+            changed.Add(row.Index);
+        }
+        if (changed.Count == 0) return 0;
+        ReparseRows(changed, alwaysRebuildQuestions: false);
+        Changed?.Invoke();
+        return changed.Count;
+    }
+
     /// <summary>Leaves rows out of the import (reason <see cref="SpreadsheetDiscardReason.Manual"/>) and clears the selection.</summary>
     /// <param name="rowIndexes">The <see cref="SpreadsheetRow.Index"/> values to discard.</param>
     public void DiscardRows(IEnumerable<int> rowIndexes)

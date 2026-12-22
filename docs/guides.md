@@ -15,6 +15,7 @@ Each guide solves one task and assumes you read [Getting started](getting-starte
 - [Let users paste rows in Blazor](#let-users-paste-rows-in-blazor)
 - [Import large files](#import-large-files)
 - [Edit the review with the keyboard](#edit-the-review-with-the-keyboard)
+- [Replace a value in a whole column](#replace-a-value-in-a-whole-column)
 - [Export a template and the invalid rows](#export-a-template-and-the-invalid-rows)
 - [Test an import](#test-an-import)
 
@@ -583,6 +584,20 @@ By default every check box and cell of the review table is a stop of the Tab key
 The focus goes to the control of a cell (its check box, the button of its row number or of its value), or to the cell itself when it has none or the row is left out. It stays on the grid when a render takes it away: after a commit that moves the row out of the current filter (a row fixed under "With errors"), the focus stays at its place, on the row that took it; after a row is left out, it goes to the nearest cell. The keys are handled in the browser, with no round trip per key, and the characters typed before the editor appears (a round trip on Blazor Server) are kept. Controls outside the table (filters, pager, selection bar) keep their own keys. The table is named by `SpreadsheetTexts.ReviewGrid` and described by `ReviewGridKeys`, which screen readers read when the focus enters it, and its rows carry `aria-rowindex` across pages ("row 52 of 300").
 
 The mode is off by default, so the Tab order of existing apps does not change, and it is interactive only: a static or prerendered table stays a plain table. A character typed through an input method editor (Chinese, Japanese) or a dead key does not start editing: use Enter or F2 first.
+
+## Replace a value in a whole column
+
+Goal: fix the same mistake in every row at once (`n/a` in a number column, a misspelt city, an abbreviation, empty cells that need a value) instead of editing each cell.
+
+`ReplaceInColumn` changes every cell of a column that matches, as if the user had edited each one with `EditCell`, and returns how many changed:
+
+```csharp
+importer.ReplaceInColumn("Age", "n/a", "");                                       // the whole cell, case ignored: "N/A" too, not "N/A yet"
+importer.ReplaceInColumn("Country", "", "France");                               // an empty value finds the empty cells
+importer.ReplaceInColumn("City", "St.", "Saint", SpreadsheetReplaceMatch.Part);  // every occurrence inside a cell
+```
+
+The changed rows are checked again at once and raise one `Changed` event, so a column fixed this way can turn a page of invalid rows importable, and a replaced unknown choice answers its value question. Each changed cell is an edit: `SpreadsheetCellView.Edited` is `true` and `RevertCell` brings back the text of the file, cell by cell. The text matched is the one the editor shows (an earlier edit, else the file text), not the label of an option. Rows left out change too, so a row brought back reads like the others; rows the server accepted, and every row while a submit runs, do not. Like `EditCell`, the method does not check `Editable`: offer it on the columns your UI lets users edit. The wizard has no button for it yet; call it from your own control beside `KlySpreadsheetImport` (the component draws the change, since it listens to `Changed`).
 
 ## Export a template and the invalid rows
 
