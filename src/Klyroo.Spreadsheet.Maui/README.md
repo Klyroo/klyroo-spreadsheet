@@ -12,7 +12,7 @@ The namespace is `Klyroo.Spreadsheet.Maui`, with the same type name as the Blazo
 
 The steps:
 
-1. **File**: a button and a zone that open the file picker of the device (`FilePicker`, limited to the extensions of the schema: CSV, TSV, text, `.xlsx`, `.xls`), a paste box, the template to download, the expected columns; then the loaded file with its sheet list and its header row list, the row limit note, the saved mapping note and the rules that were stopped.
+1. **File**: a button and a zone that open the file picker of the device (`FilePicker`, limited to the extensions of the schema: CSV, TSV, text, `.xlsx`, `.xls`), a paste box, the template to download, the expected columns; then the loaded file with its sheet list and its header row list, the columns left out (a delimited row wider than Excel's 16,384 columns), the row limit note, the saved mapping note and the rules that were stopped. A file over `MaxFileSize` is refused with the limit in MB, or in KB when it is not a whole number of megabytes; a damaged workbook shows the message of the reader.
 2. **Columns**: the column mapping, a list per field of the schema, with the suggestions and the samples of the engine, and Undo.
 3. **Values**: the unknown values of choice columns: map to an option, create it, leave it empty, or leave the rows out.
 4. **Review**: the validation summary (rows to import, with errors, left out), the tabs, the severity, issue and text filters, a preview grid with inline cell edits, selection (leave out, restore), pages, the invalid rows download, the row inspector, and the status of the checks that call your server.
@@ -30,9 +30,9 @@ The app needs to register nothing. The file picker needs the platform setup of `
 ## Differences from the Blazor wizard
 
 - The file comes from the picker of the device. There is no drop zone and the zone is a tap target; `PickFileAsync` replaces the picker (for example by a drag and drop target on desktop).
-- `OnDownload` is the `DownloadRequested` event; its default is the share sheet, not a browser download.
+- `OnDownload` is the `DownloadRequested` event; its default is the share sheet, not a browser download. As on the web, the template and the invalid rows use the separator of the schema (`SpreadsheetSchemaBuilder.Delimiter`), and a tab-separated schema gets `.tsv` files (`SpreadsheetDownload.TsvMimeType`).
 - `OnMappingProfileChanged` is the `MappingProfileChanged` event.
-- The texts come from `SpreadsheetTexts.Current` (English by default; replace it at startup to translate). The Blazor locale sets are not ported. There is no `DropFileHere` text, and `ChooseFile` is new.
+- The texts come from `SpreadsheetTexts.Current`: the set of the UI culture of the app (`CultureInfo.CurrentUICulture`, which `KlyCulture.Set` of Klyroo.UI.Maui changes) among the 12 sets of `SpreadsheetLocales`, the same as the Blazor ones (English and French reviewed). Set `SpreadsheetTexts.Current` at startup to change a text or to pin a language, for example `SpreadsheetTexts.Current = SpreadsheetLocales.Fr with { Back = "Revenir" };`. There is no `DropFileHere` text, `ChooseFile` and `Selected` (the hint of the filter in use) are new, and `ReviewGrid` and `ReviewGridKeys` (the keyboard grid of the web) are not ported.
 - The live region is `SemanticScreenReader.Announce`: the review counts and the progress and result of the import are announced when they change, the progress at most every 3 seconds.
 - The review grid scrolls sideways and the inspector opens under it, instead of beside it. There is no keyboard handling of the cell editor (Enter and Tab on the web): it commits on the keyboard action and when it loses the focus, and Escape is not ported.
 - The wizard draws a step again when the importer changes; a cell being edited commits when another change redraws the grid.

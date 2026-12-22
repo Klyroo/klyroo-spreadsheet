@@ -16,7 +16,7 @@ public class ImportTests
     static ImportTests()
     {
         TestSupport.InstallDispatcher();
-        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        TestSupport.UseInvariantCulture();
     }
 
     private const string People = "Name;Email;Level;Price\nAda;ada@x.test;B1;10\nBob;not-an-email;B2;20\nCleo;cleo@x.test;B1;30";
@@ -391,7 +391,7 @@ public class ImportTests
         await wizard.ChooseFileAsync();
 
         Assert.False(importer.FileLoaded);
-        Assert.Equal("The file is larger than 0 MB.", wizard.FileError);
+        Assert.Equal("The file is larger than 1 KB.", wizard.FileError);
     }
 
     [Fact]
@@ -915,7 +915,7 @@ public class ImportTests
 
         Assert.Equal(["All (3)", "To import (2)", "Invalid (1)", "Left out (0)"], step.Tabs.Select(t => SemanticProperties.GetDescription(t.Chip)).ToArray());
         Assert.Equal(3, step.Rows.Count);
-        Assert.Equal("selected", SemanticProperties.GetHint(step.Tabs.Single(t => t.Tab == SpreadsheetReviewTab.All).Chip));
+        Assert.Equal("Selected", SemanticProperties.GetHint(step.Tabs.Single(t => t.Tab == SpreadsheetReviewTab.All).Chip));
 
         TestSupport.Tap(step.Tabs.Single(t => t.Tab == SpreadsheetReviewTab.Invalid).Chip);
 
@@ -923,7 +923,7 @@ public class ImportTests
         step = Step<ImportReviewStep>(wizard);
         Assert.Single(step.Rows);
         Assert.Equal(3, step.Rows[0].Row.RowNumber);
-        Assert.Equal("selected", SemanticProperties.GetHint(step.Tabs.Single(t => t.Tab == SpreadsheetReviewTab.Invalid).Chip));
+        Assert.Equal("Selected", SemanticProperties.GetHint(step.Tabs.Single(t => t.Tab == SpreadsheetReviewTab.Invalid).Chip));
     }
 
     [Fact]

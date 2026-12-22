@@ -145,6 +145,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     private void BuildToolbar(SpreadsheetImporter importer, SpreadsheetTexts texts)
     {
         var chips = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
+        SemanticProperties.SetDescription(chips, texts.ReviewFilters);
         var tabs = new List<(SpreadsheetReviewTab, Border)>();
         foreach (var tab in Enum.GetValues<SpreadsheetReviewTab>())
         {
@@ -161,7 +162,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             ((Label)chip.Content).VerticalOptions = LayoutOptions.Center;
             if (active) chip.SetThemeColor(VisualElement.BackgroundColorProperty, KlyTheme.BackgroundMuted);
             SemanticProperties.SetDescription(chip, label);
-            SemanticProperties.SetHint(chip, active ? "selected" : null);
+            SemanticProperties.SetHint(chip, active ? texts.Selected : null);
             var current = tab;
             SheetUi.Tap(chip, () => importer.SetReviewTab(current));
             tabs.Add((tab, chip));

@@ -439,13 +439,13 @@ public class KlySpreadsheetImport : Border
             if (file is null) return;
             if (file.Length is { } length && length > MaxFileSize)
             {
-                FileError = texts.FileTooLarge((int)(MaxFileSize / (1024 * 1024)));
+                FileError = FileTooLargeText(texts);
                 return;
             }
             await using var stream = await file.OpenRead();
             if (stream.CanSeek && stream.Length > MaxFileSize)
             {
-                FileError = texts.FileTooLarge((int)(MaxFileSize / (1024 * 1024)));
+                FileError = FileTooLargeText(texts);
                 return;
             }
             await importer.LoadFileAsync(stream, file.Name, MaxFileSize);
@@ -503,17 +503,30 @@ public class KlySpreadsheetImport : Border
         Redraw();
     }
 
+    // The limit in megabytes when it is a whole number of them, else in kilobytes (at least 1), so a 500 KB limit does not read "larger than 0 MB".
+    private string FileTooLargeText(SpreadsheetTexts texts) => MaxFileSize > 0 && MaxFileSize % (1024 * 1024) == 0
+        ? texts.FileTooLarge((int)Math.Min(MaxFileSize / (1024 * 1024), int.MaxValue))
+        : texts.FileTooLargeKilobytes((int)Math.Clamp(Math.Round(MaxFileSize / 1024.0), 1, int.MaxValue));
+
     // --- downloads -----------------------------------------------------------------------------------------------------------------------------
 
+    // The downloads use the separator of the schema, so a filled template comes back the way the import reads it. A tab-separated
+    // file gets the .tsv extension and media type, so the app that opens it splits the columns.
     internal Task DownloadTemplateAsync() =>
         Importer is not { } importer
             ? Task.CompletedTask
-            : DownloadAsync(new SpreadsheetDownload($"{SpreadsheetDownload.Slug(importer.Schema.Key)}-template.csv", importer.ExportTemplateCsv(), SpreadsheetDownload.CsvMimeType));
+            : DownloadAsync(Download(importer, "template", importer.ExportTemplateCsv(DownloadDelimiter(importer))));
 
     internal Task DownloadInvalidRowsAsync() =>
         Importer is not { } importer
             ? Task.CompletedTask
-            : DownloadAsync(new SpreadsheetDownload($"{SpreadsheetDownload.Slug(importer.Schema.Key)}-invalid-rows.csv", importer.ExportInvalidRowsCsv(T.ResolveIssue, T.IssuesColumn), SpreadsheetDownload.CsvMimeType));
+            : DownloadAsync(Download(importer, "invalid-rows", importer.ExportInvalidRowsCsv(DownloadDelimiter(importer), T.ResolveIssue, T.IssuesColumn)));
+
+    private static char DownloadDelimiter(SpreadsheetImporter importer) => importer.Schema.Delimiter ?? ',';
+
+    private static SpreadsheetDownload Download(SpreadsheetImporter importer, string name, string content) => DownloadDelimiter(importer) == '\t'
+        ? new SpreadsheetDownload($"{SpreadsheetDownload.Slug(importer.Schema.Key)}-{name}.tsv", content, SpreadsheetDownload.TsvMimeType)
+        : new SpreadsheetDownload($"{SpreadsheetDownload.Slug(importer.Schema.Key)}-{name}.csv", content, SpreadsheetDownload.CsvMimeType);
 
     // The host takes the file when it listens (custom saving); otherwise the file goes to the cache of the app and to the share sheet.
     private async Task DownloadAsync(SpreadsheetDownload file)

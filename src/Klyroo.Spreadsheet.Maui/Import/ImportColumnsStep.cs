@@ -25,6 +25,8 @@ internal sealed class ImportColumnsStep : VerticalStackLayout, IImportStep
         if (_owner.Importer is not { } importer) return;
         var texts = KlySpreadsheetImport.T;
 
+        // The column lists hold only the columns that were read: say so beside them when a row was cut.
+        if (importer.CurrentSheet is { ColumnsLeftOut: true }) Children.Add(SheetUi.Notice(texts.ColumnLimitNotice(SpreadsheetSheet.MaxColumns), KlyColor.Warning));
         if (importer.SavedMappingApplied) Children.Add(SheetUi.Notice(texts.SavedMappingApplied, KlyColor.Success));
 
         foreach (var field in importer.Fields.Where(f => string.IsNullOrEmpty(f.Column.From)))
