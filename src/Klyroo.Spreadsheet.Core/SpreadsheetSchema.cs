@@ -31,7 +31,8 @@ public abstract class SpreadsheetSchema
         int validateBatchSize,
         int lookupBatchSize,
         char? delimiter = null,
-        Encoding? encoding = null)
+        Encoding? encoding = null,
+        SpreadsheetNumberPrecision numberPrecision = SpreadsheetNumberPrecision.Exact)
     {
         Key = key;
         Accept = accept;
@@ -49,6 +50,7 @@ public abstract class SpreadsheetSchema
         LookupBatchSize = lookupBatchSize;
         Delimiter = delimiter;
         Encoding = encoding;
+        NumberPrecision = numberPrecision;
     }
 
     /// <summary>A name for the import. The component uses it to name the downloads and a saved mapping profile is tied to it.</summary>
@@ -90,6 +92,13 @@ public abstract class SpreadsheetSchema
     /// order mark or a code page other than Windows-1252 (register <c>CodePagesEncodingProvider</c> to get one).
     /// </summary>
     public Encoding? Encoding { get; }
+    /// <summary>
+    /// How <see cref="SpreadsheetImporter.LoadFileAsync"/> reads the numbers of an <c>.xlsx</c> or <c>.xls</c> workbook. <see cref="SpreadsheetNumberPrecision.Exact"/>
+    /// (the default) keeps every digit of the binary value Excel saved, so a price computed by a formula can arrive as <c>14.399999999999999</c>;
+    /// <see cref="SpreadsheetNumberPrecision.Excel"/> rounds the numbers that are not whole to the 15 significant digits Excel shows (<c>14.4</c>).
+    /// Delimited text is read as it is written, whatever this value.
+    /// </summary>
+    public SpreadsheetNumberPrecision NumberPrecision { get; }
 
     /// <summary>The position of the row key column in <see cref="Columns"/>, or -1 when there is no row key.</summary>
     internal int RowKeyIndex { get; }
@@ -152,7 +161,7 @@ public sealed class SpreadsheetSchema<TRow> : SpreadsheetSchema where TRow : cla
 
     internal SpreadsheetSchema(SpreadsheetSchemaSettings<TRow> s, SpreadsheetColumn<TRow>[] columns)
         : base(s.Key, s.Accept, s.MaxRows, s.ForcedSheet, s.ForcedHeaderRow, columns, s.RowKeyField, s.Duplicates, s.ExistingAction,
-            s.RuleTimeoutLimit, s.BatchSize, s.ValidateBatchSize, s.LookupBatchSize, s.Delimiter, s.Encoding)
+            s.RuleTimeoutLimit, s.BatchSize, s.ValidateBatchSize, s.LookupBatchSize, s.Delimiter, s.Encoding, s.NumberPrecision)
     {
         _factory = s.Factory;
         _typedColumns = columns;
@@ -269,6 +278,7 @@ internal sealed class SpreadsheetSchemaSettings<TRow> where TRow : class
     public int LookupBatchSize { get; init; }
     public char? Delimiter { get; init; }
     public Encoding? Encoding { get; init; }
+    public SpreadsheetNumberPrecision NumberPrecision { get; init; }
     public IReadOnlyDictionary<string, TRow>? ExistingRecords { get; init; }
     public Func<TRow, IReadOnlyList<SpreadsheetRowIssue>>? ValidateRow { get; init; }
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmit { get; init; }
@@ -313,6 +323,8 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
     public char? Delimiter { get; set; }
     /// <summary>The encoding of text files, instead of detecting it. See <see cref="SpreadsheetSchema.Encoding"/>.</summary>
     public Encoding? Encoding { get; set; }
+    /// <summary>How the numbers of an Excel workbook are read: every digit (<see cref="SpreadsheetNumberPrecision.Exact"/>, the default) or the 15 significant digits Excel shows (<see cref="SpreadsheetNumberPrecision.Excel"/>). See <see cref="SpreadsheetSchema.NumberPrecision"/>.</summary>
+    public SpreadsheetNumberPrecision NumberPrecision { get; set; }
     /// <summary>Records that already exist, keyed by the row key text. Needs <see cref="RowKey"/>. See <see cref="SpreadsheetSchema{TRow}.ExistingRecords"/>.</summary>
     public IReadOnlyDictionary<string, TRow>? ExistingRecords { get; set; }
     /// <summary>A cross-field check run on every row after the column rules. See <see cref="SpreadsheetSchema{TRow}.ValidateRow"/>.</summary>
@@ -425,6 +437,7 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
             LookupBatchSize = LookupBatchSize,
             Delimiter = Delimiter is { } delimiter ? SpreadsheetImporter.CheckDelimiter(delimiter, nameof(Delimiter)) : null,
             Encoding = Encoding,
+            NumberPrecision = Enum.IsDefined(NumberPrecision) ? NumberPrecision : throw new ArgumentOutOfRangeException(nameof(NumberPrecision), NumberPrecision, "Not a value of SpreadsheetNumberPrecision."),
             ExistingRecords = ExistingRecords,
             ValidateRow = ValidateRow,
             OnSubmit = OnSubmit,

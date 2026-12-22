@@ -28,12 +28,21 @@ public static class SpreadsheetXlsxReader
     /// <exception cref="InvalidDataException">The content is not an <c>.xlsx</c> workbook (a damaged archive, or a part that is not well-formed XML or declares a document type), a part is larger than <see cref="MaxPartLength"/>, or the parts read together are larger than twice that.</exception>
     public static SpreadsheetWorkbook Read(Stream stream, string fileName) => Read(stream, fileName, MaxPartLength);
 
-    internal static SpreadsheetWorkbook Read(Stream stream, string fileName, long maxPartLength)
+    /// <summary>Reads a workbook, with its numbers at the given precision.</summary>
+    /// <param name="stream">The file content. It must be seekable; copy a browser or network stream to a <see cref="MemoryStream"/> first.</param>
+    /// <param name="fileName">The file name, kept as <see cref="SpreadsheetWorkbook.Name"/>.</param>
+    /// <param name="numberPrecision">How number cells are read: every digit Excel stored (<see cref="SpreadsheetNumberPrecision.Exact"/>, what <see cref="Read(Stream, string)"/> does) or the 15 significant digits Excel shows (<see cref="SpreadsheetNumberPrecision.Excel"/>). Dates are not changed.</param>
+    /// <returns>The workbook, with <see cref="SpreadsheetWorkbook.InvariantNumbers"/> set.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidDataException">The content is not an <c>.xlsx</c> workbook (a damaged archive, or a part that is not well-formed XML or declares a document type), a part is larger than <see cref="MaxPartLength"/>, or the parts read together are larger than twice that.</exception>
+    public static SpreadsheetWorkbook Read(Stream stream, string fileName, SpreadsheetNumberPrecision numberPrecision) => Read(stream, fileName, MaxPartLength, numberPrecision);
+
+    internal static SpreadsheetWorkbook Read(Stream stream, string fileName, long maxPartLength, SpreadsheetNumberPrecision numberPrecision = SpreadsheetNumberPrecision.Exact)
     {
         ArgumentNullException.ThrowIfNull(stream);
         try
         {
-            return ReadArchive(stream, fileName, maxPartLength);
+            return ReadArchive(stream, fileName, maxPartLength, numberPrecision);
         }
         catch (XmlException ex)
         {
@@ -42,7 +51,7 @@ public static class SpreadsheetXlsxReader
         }
     }
 
-    private static SpreadsheetWorkbook ReadArchive(Stream stream, string fileName, long maxPartLength)
+    private static SpreadsheetWorkbook ReadArchive(Stream stream, string fileName, long maxPartLength, SpreadsheetNumberPrecision numberPrecision)
     {
         ZipArchive zip;
         try
@@ -73,7 +82,7 @@ public static class SpreadsheetXlsxReader
                 var path = target.StartsWith('/') ? target.TrimStart('/') : "xl/" + target;
                 var part = Entry(zip, path, maxPartLength);
                 if (part is null || !path.Contains("worksheets/", StringComparison.OrdinalIgnoreCase)) continue;
-                sheets.Add(ReadSheet(part, name, sharedStrings, dateStyles, date1904, budget, limits));
+                sheets.Add(ReadSheet(part, name, sharedStrings, dateStyles, date1904, numberPrecision, budget, limits));
             }
             if (sheets.Count == 0) throw new InvalidDataException("The workbook has no worksheet.");
             return new SpreadsheetWorkbook(fileName, sheets) { InvariantNumbers = true };
@@ -248,7 +257,7 @@ public static class SpreadsheetXlsxReader
         return result;
     }
 
-    private static SpreadsheetSheet ReadSheet(ZipArchiveEntry entry, string name, List<string> sharedStrings, HashSet<int> dateStyles, bool date1904, SpreadsheetReadBudget budget, PartLimits limits)
+    private static SpreadsheetSheet ReadSheet(ZipArchiveEntry entry, string name, List<string> sharedStrings, HashSet<int> dateStyles, bool date1904, SpreadsheetNumberPrecision numberPrecision, SpreadsheetReadBudget budget, PartLimits limits)
     {
         var rows = new List<IReadOnlyList<string>>();
         var rowNumbers = new List<int>();
@@ -278,7 +287,7 @@ public static class SpreadsheetXlsxReader
         void EndCell()
         {
             if (cells is null) return;
-            var text = CellText(cellType, cellStyle, cellValue, sharedStrings, dateStyles, date1904).Trim();
+            var text = CellText(cellType, cellStyle, cellValue, sharedStrings, dateStyles, date1904, numberPrecision).Trim();
             budget.Place(cells, cellColumn, text);
             nextColumn = cellColumn + 1;
             inCell = false;
@@ -325,7 +334,7 @@ public static class SpreadsheetXlsxReader
         return new SpreadsheetSheet(name, rows, rowNumbers);
     }
 
-    private static string CellText(string? type, int style, string? raw, List<string> sharedStrings, HashSet<int> dateStyles, bool date1904)
+    private static string CellText(string? type, int style, string? raw, List<string> sharedStrings, HashSet<int> dateStyles, bool date1904, SpreadsheetNumberPrecision numberPrecision)
     {
         if (raw is null) return "";
         switch (type)
@@ -346,6 +355,13 @@ public static class SpreadsheetXlsxReader
             && double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var serial))
         {
             return SpreadsheetDateFormats.FormatSerial(serial, date1904) ?? raw;
+        }
+        // A number cell ("n", the default type) holds the shortest text of the binary value: 0.1 + 0.2 is saved as 0.30000000000000004.
+        if (numberPrecision == SpreadsheetNumberPrecision.Excel && type is null or "n"
+            && double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            && SpreadsheetExcelNumber.Rounded(number) is { } rounded)
+        {
+            return rounded;
         }
         return raw;
     }

@@ -21,7 +21,16 @@ public static class SpreadsheetXlsReader
     /// <returns>The workbook, with <see cref="SpreadsheetWorkbook.InvariantNumbers"/> set.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidDataException">The content is not an <c>.xls</c> workbook, is encrypted, is in the BIFF5 format, is malformed or is larger than <see cref="MaxFileLength"/>.</exception>
-    public static SpreadsheetWorkbook Read(Stream stream, string fileName)
+    public static SpreadsheetWorkbook Read(Stream stream, string fileName) => Read(stream, fileName, SpreadsheetNumberPrecision.Exact);
+
+    /// <summary>Reads a workbook, with its numbers at the given precision.</summary>
+    /// <param name="stream">The file content, read from its current position to its end.</param>
+    /// <param name="fileName">The file name, kept as <see cref="SpreadsheetWorkbook.Name"/>.</param>
+    /// <param name="numberPrecision">How number cells are read: every digit Excel stored (<see cref="SpreadsheetNumberPrecision.Exact"/>, what <see cref="Read(Stream, string)"/> does) or the 15 significant digits Excel shows (<see cref="SpreadsheetNumberPrecision.Excel"/>). Dates are not changed.</param>
+    /// <returns>The workbook, with <see cref="SpreadsheetWorkbook.InvariantNumbers"/> set.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidDataException">The content is not an <c>.xls</c> workbook, is encrypted, is in the BIFF5 format, is malformed or is larger than <see cref="MaxFileLength"/>.</exception>
+    public static SpreadsheetWorkbook Read(Stream stream, string fileName, SpreadsheetNumberPrecision numberPrecision)
     {
         ArgumentNullException.ThrowIfNull(stream);
         var file = CompoundFile.Open(ReadAll(stream));
@@ -38,7 +47,7 @@ public static class SpreadsheetXlsReader
             }
             throw new InvalidDataException("The file is not an .xls workbook: it has no Workbook stream.");
         }
-        return new BiffWorkbookReader(file.ReadStream(workbook, MaxFileLength)).Read(fileName);
+        return new BiffWorkbookReader(file.ReadStream(workbook, MaxFileLength), numberPrecision).Read(fileName);
     }
 
     private static byte[] ReadAll(Stream stream)

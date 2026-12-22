@@ -595,7 +595,8 @@ public abstract partial class SpreadsheetImporter
     /// valid UTF-8. The content decides for the legacy format: a
     /// file that starts with the OLE2 signature is read as <c>.xls</c> whatever its extension, a zip archive named
     /// <c>.xls</c> is read as <c>.xlsx</c>, and a text export named <c>.xls</c> (tab-separated or CSV, as many applications
-    /// produce) is read as delimited text. An HTML or XML export named <c>.xls</c> is refused.
+    /// produce) is read as delimited text. An HTML or XML export named <c>.xls</c> is refused. The numbers of a workbook are read at
+    /// <see cref="SpreadsheetSchema.NumberPrecision"/>.
     /// </summary>
     /// <param name="content">The file content. It is copied to memory once, so a browser or network stream can be passed as it is. When the stream tells its <see cref="Stream.Length"/>, the copy is made at that size, and a file larger than <paramref name="maxBytes"/> is refused before it is read.</param>
     /// <param name="fileName">The file name. Its extension selects the reader, except for a legacy workbook.</param>
@@ -632,7 +633,7 @@ public abstract partial class SpreadsheetImporter
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, 8));
         if (CompoundFile.HasSignature(head))
         {
-            LoadWorkbook(SpreadsheetXlsReader.Read(buffer, fileName));
+            LoadWorkbook(SpreadsheetXlsReader.Read(buffer, fileName, Schema.NumberPrecision));
             return;
         }
         if (extension == ".xls")
@@ -641,7 +642,7 @@ public abstract partial class SpreadsheetImporter
             // like a .csv file, while an HTML or XML export (a web page table, the Excel 2003 XML format) is refused, since its rows are markup.
             if (head.Length >= 4 && head[0] == 'P' && head[1] == 'K' && head[2] == 3 && head[3] == 4)
             {
-                LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName));
+                LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, Schema.NumberPrecision));
                 return;
             }
             var exported = Decode(Content(buffer));
@@ -658,7 +659,7 @@ public abstract partial class SpreadsheetImporter
         }
         if (extension == ".xlsx")
         {
-            LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName));
+            LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, Schema.NumberPrecision));
             return;
         }
         LoadText(Decode(Content(buffer)), fileName);
