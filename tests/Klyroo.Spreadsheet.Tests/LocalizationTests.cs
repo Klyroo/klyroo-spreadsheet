@@ -166,7 +166,8 @@ public sealed class LocalizationTests : BunitContext
 
         var cut = Render(KlyLocales.Fr, importer);
 
-        Assert.Equal("Pagination", cut.Find("[data-slot=spreadsheet-pager]").GetAttribute("aria-label"));
+        var pagerName = cut.Find("[data-slot=spreadsheet-pager]").GetAttribute("aria-labelledby")!.Split(' ')[0];
+        Assert.Equal("Pagination", cut.Find($"[id='{pagerName}']").TextContent.Trim());
         Assert.Equal("Page 1 sur 1", cut.Find("[data-slot=spreadsheet-pager-status]").TextContent.Trim());
         Assert.Equal("Lignes 1 à 3 sur 3", cut.Find("[data-slot=spreadsheet-pager-range]").TextContent.Trim());
         Assert.Equal("Page suivante", cut.Find("[data-slot=spreadsheet-pager-next]").GetAttribute("aria-label"));

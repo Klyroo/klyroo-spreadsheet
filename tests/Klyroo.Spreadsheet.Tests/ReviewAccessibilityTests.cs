@@ -121,6 +121,28 @@ public sealed class ReviewAccessibilityTests : BunitContext
         }
     }
 
+    // The accessible name of an element named by aria-labelledby: the texts of the elements it lists, in order, joined by a space.
+    private static string LabelledName(IRenderedComponent<KlySpreadsheetImport> cut, AngleSharp.Dom.IElement element) =>
+        string.Join(' ', (element.GetAttribute("aria-labelledby") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(id => cut.Find($"[id='{id}']").TextContent.Trim()));
+
+    [Fact]
+    public void The_pager_of_two_reviews_on_one_page_is_named_after_the_title_of_each()
+    {
+        // Two navigation landmarks named "Pagination" cannot be told apart (axe: landmark-unique): the pager is named by its text and the title of the wizard.
+        var people = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, ReviewOf("Name;Age\nAda;36")).Add(x => x.Title, "Import people"));
+        var contacts = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, ReviewOf("Name;Age\nGrace;45")));
+
+        var first = people.Find("nav[data-slot=spreadsheet-pager]");
+        var second = contacts.Find("nav[data-slot=spreadsheet-pager]");
+
+        Assert.Null(first.GetAttribute("aria-label"));
+        Assert.Equal("Pagination Import people", LabelledName(people, first));
+        // Without a title, the default title of the locale.
+        Assert.Equal("Pagination Import", LabelledName(contacts, second));
+        Assert.NotEqual(first.GetAttribute("aria-labelledby"), second.GetAttribute("aria-labelledby"));
+    }
+
     // The component keeps a reference to each cell button it rendered, to give the focus back after an edit. Moving through the
     // pages must not pile them up: it keeps those of the page shown.
     private static int CellReferences(IRenderedComponent<KlySpreadsheetImport> cut) =>

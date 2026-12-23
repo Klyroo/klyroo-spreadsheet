@@ -364,7 +364,7 @@ public sealed record SpreadsheetTexts
 
 
     // Pager
-    /// <summary>The accessible name of the pager (<c>"Pagination"</c>).</summary>
+    /// <summary>The name of the pager of the review (<c>"Pagination"</c>), which the title of the wizard follows in its accessible name (<c>"Pagination Import people"</c>).</summary>
     public string Pagination { get; init; } = "Pagination";
 
     /// <summary>The accessible name of the first page button (<c>"First page"</c>).</summary>

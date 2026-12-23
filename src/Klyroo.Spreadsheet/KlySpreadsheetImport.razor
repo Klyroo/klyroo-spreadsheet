@@ -14,7 +14,7 @@
         @* Wizard Header *@
         <header class="flex flex-wrap items-center justify-between gap-3 border-b border-(--klyroo-border) pb-3" data-slot="spreadsheet-header">
             <div class="flex flex-wrap items-center gap-2.5">
-                <h2 class="m-0 text-base font-bold text-(--klyroo-text-highlighted)" data-slot="spreadsheet-title">@(Title ?? T.Import)</h2>
+                <h2 id="@TitleId" class="m-0 text-base font-bold text-(--klyroo-text-highlighted)" data-slot="spreadsheet-title">@(Title ?? T.Import)</h2>
                 @if (Importer.FileLoaded && !string.IsNullOrEmpty(Importer.FileName))
                 {
                     <span class="whitespace-nowrap rounded-full bg-(--klyroo-bg-muted) px-2.5 py-0.5 text-xs font-medium text-(--klyroo-text-muted)"
@@ -224,6 +224,10 @@
     private bool _gridStarted;
     // The id of the description of the grid, unique per component on the page.
     private readonly string _gridKeysId = $"kly-ss-grid-keys-{Guid.NewGuid():N}";
+    // The ids of the title and of the name of the pager, which is named by both.
+    private readonly string _idPrefix = $"kly-ss-{Guid.NewGuid():N}";
+    private string TitleId => $"{_idPrefix}-title";
+    private string PagerLabelId => $"{_idPrefix}-pager";
 
     // The texts of the current locale, with the changes made in AddKlyrooSpreadsheet.
     private SpreadsheetTexts T => Options.Extension<KlyrooSpreadsheetOptions>().ResolveTexts(CurrentLocale.Code);
@@ -981,7 +985,9 @@
         </div>;
 
     private RenderFragment RenderPager() =>
-        @<nav aria-label="@T.Pagination" class="flex flex-wrap items-center justify-between gap-2 border-t border-(--klyroo-border) px-3 py-2 text-xs" data-slot="spreadsheet-pager">
+        @* Named by its text and the title of the wizard, so the pagers of two imports on one page are two landmarks a screen reader tells apart. *@
+        @<nav aria-labelledby="@($"{PagerLabelId} {TitleId}")" class="flex flex-wrap items-center justify-between gap-2 border-t border-(--klyroo-border) px-3 py-2 text-xs" data-slot="spreadsheet-pager">
+            <span id="@PagerLabelId" hidden>@T.Pagination</span>
             @{
                 var total = Importer.VisibleReviewRows.Count;
                 var page = Importer.ReviewPage;
