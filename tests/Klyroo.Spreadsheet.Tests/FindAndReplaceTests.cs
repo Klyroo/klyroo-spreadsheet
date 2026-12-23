@@ -248,6 +248,25 @@ public sealed class FindAndReplaceTests : BunitContext
     }
 
     [Fact]
+    public void The_announcement_ends_when_the_row_inspector_undoes_a_replaced_cell()
+    {
+        // The undo changes the counts: the live region reads them again, and must not say once more that the cells were replaced.
+        var importer = ReviewOf("Name;City;Age\nAda;St. Denis;36\nBob;N/A;n/a");
+        var cut = Open(importer);
+        cut.Find(Column).Change("age");
+        cut.Find(Find).Input("n/a");
+        cut.Find(With).Input("40");
+        cut.Find(Apply).Click();
+        cut.WaitForAssertion(() => Assert.Equal("1 cell replaced. To import: 2. With errors: 0. Left out: 0.", cut.Find(Live).TextContent.Trim()));
+
+        cut.FindAll("[data-slot=spreadsheet-inspect-button]")[1].Click();
+        cut.Find("[data-slot=inspector-revert]").Click();
+
+        Assert.Equal("n/a", importer.AllRows[1].Cells["age"].Text);
+        cut.WaitForAssertion(() => Assert.Equal("To import: 1. With errors: 1. Left out: 0.", cut.Find(Live).TextContent.Trim()));
+    }
+
+    [Fact]
     public void Leaving_the_review_closes_the_panel()
     {
         var importer = ReviewOf("Name;City;Age\nAda;Paris;36");

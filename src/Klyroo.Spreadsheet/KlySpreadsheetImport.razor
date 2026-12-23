@@ -951,7 +951,7 @@
                                         <button type="button" class="font-medium text-(--klyroo-primary-text) hover:underline"
                                                 data-slot="inspector-revert"
                                                 disabled="@Importer.IsRowAccepted(inspected.Index)"
-                                                @onclick="@(() => Importer.RevertCell(inspected.Index, fieldKey))">@T.Undo</button>
+                                                @onclick="@(() => RevertCell(inspected.Index, fieldKey))">@T.Undo</button>
                                     </div>
                                 }
                             </div>
@@ -1278,7 +1278,7 @@
     private bool _focusReplaceToggle;
     private ElementReference _replaceToggle;
     private readonly string _replaceId = $"kly-ss-replace-{Guid.NewGuid():N}";
-    // What the live region says after a replacement, before the counts, until the panel closes or a cell is edited.
+    // What the live region says after a replacement, before the counts, until the panel closes or a cell is edited or undone.
     private string? _replacedAnnouncement;
 
     private bool ShowReplace => FindAndReplace && Importer.Fields.Any(f => f.Column.Editable);
@@ -1306,6 +1306,13 @@
         builder.AddComponentParameter(5, nameof(SpreadsheetReplacePanel.OnClose), EventCallback.Factory.Create(this, CloseReplace));
         builder.CloseComponent();
     };
+
+    // The undo of the row inspector is an edit of the cell: the live region reads the counts it changes, not the last replacement again.
+    private void RevertCell(int rowIndex, string fieldKey)
+    {
+        _replacedAnnouncement = null;
+        Importer.RevertCell(rowIndex, fieldKey);
+    }
 
     private void StartCellEdit(int rowIndex, string fieldKey, string currentText)
     {
