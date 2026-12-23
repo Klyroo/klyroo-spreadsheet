@@ -136,5 +136,38 @@ public sealed class ReplaceInColumnTests
         Assert.Throws<ArgumentNullException>("find", () => importer.ReplaceInColumn("City", null!, "Lyon"));
         Assert.Throws<ArgumentNullException>("replacement", () => importer.ReplaceInColumn("City", "Paris", null!));
         Assert.Equal("Paris", Text(importer, 0, "City"));
+
+        Assert.Throws<ArgumentException>("fieldKey", () => importer.CountReplaceInColumn("Town", "Paris", "Lyon"));
+        Assert.Throws<ArgumentException>("find", () => importer.CountReplaceInColumn("City", "", "Lyon", SpreadsheetReplaceMatch.Part));
+        Assert.Throws<ArgumentException>("match", () => importer.CountReplaceInColumn("City", "Paris", "Lyon", (SpreadsheetReplaceMatch)7));
+        Assert.Throws<ArgumentNullException>("replacement", () => importer.CountReplaceInColumn("City", "Paris", null!));
+    }
+
+    [Fact]
+    public void The_count_is_what_a_replacement_would_change_and_changes_nothing()
+    {
+        var importer = People("Name;City;Age;Level\nAda;st. Denis;n/a;pro\nBob;Saint-Malo; N/A ;pro\nCleo;St. Ouen St.;N/A yet;pro\nDan;;40;pro");
+        var changed = 0;
+        importer.Changed += () => changed++;
+
+        Assert.Equal(2, importer.CountReplaceInColumn("Age", "N/A", ""));
+        Assert.Equal(2, importer.CountReplaceInColumn("City", "St.", "Saint", SpreadsheetReplaceMatch.Part));
+        Assert.Equal(1, importer.CountReplaceInColumn("City", "", "Paris"));                 // the empty cells
+        Assert.Equal(0, importer.CountReplaceInColumn("City", "saint-malo", "Saint-Malo"));  // already the text
+
+        Assert.Equal(0, changed);
+        Assert.All(importer.AllRows, r => Assert.DoesNotContain(r.Cells.Values, c => c.Edited));
+        Assert.Equal(2, importer.ReplaceInColumn("City", "St.", "Saint", SpreadsheetReplaceMatch.Part));
+        Assert.Equal(0, importer.CountReplaceInColumn("City", "St.", "Saint", SpreadsheetReplaceMatch.Part));
+    }
+
+    [Fact]
+    public async Task The_count_leaves_out_the_rows_the_server_accepted()
+    {
+        var importer = People("Name;City;Age;Level\nAda;paris;1;pro\n;paris;2;pro");
+        await importer.SubmitAsync(Token);
+        Assert.Equal([0], importer.AcceptedRowIndexes);
+
+        Assert.Equal(1, importer.CountReplaceInColumn("City", "paris", "Paris"));
     }
 }

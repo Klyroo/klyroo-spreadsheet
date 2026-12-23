@@ -914,30 +914,55 @@ public abstract partial class SpreadsheetImporter
     /// <exception cref="ArgumentException">No column has the key <paramref name="fieldKey"/>, <paramref name="find"/> is empty with <see cref="SpreadsheetReplaceMatch.Part"/>, or <paramref name="match"/> is not a defined value.</exception>
     public int ReplaceInColumn(string fieldKey, string find, string replacement, SpreadsheetReplaceMatch match = SpreadsheetReplaceMatch.WholeCell)
     {
+        var changed = new List<int>();
+        foreach (var (rowIndex, text) in Replacements(fieldKey, find, replacement, match))
+        {
+            _edits[(rowIndex, fieldKey)] = text;
+            _serverRejections.Remove(rowIndex);
+            changed.Add(rowIndex);
+        }
+        if (changed.Count == 0) return 0;
+        ReparseRows(changed, alwaysRebuildQuestions: false);
+        Changed?.Invoke();
+        return changed.Count;
+    }
+
+    /// <summary>
+    /// The number of cells <see cref="ReplaceInColumn"/> would change with the same arguments, without changing them: the count a find and replace
+    /// shows before the user applies it. It reads each row of the column once and raises no event.
+    /// </summary>
+    /// <param name="fieldKey">The key of the column.</param>
+    /// <param name="find">The value to look for. Empty with <see cref="SpreadsheetReplaceMatch.WholeCell"/>: the empty cells.</param>
+    /// <param name="replacement">The text to put instead. A cell that already reads it is not counted.</param>
+    /// <param name="match">Whether <paramref name="find"/> is the whole cell (the default) or a part of it.</param>
+    /// <returns>The number of cells that would change.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldKey"/>, <paramref name="find"/> or <paramref name="replacement"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">No column has the key <paramref name="fieldKey"/>, <paramref name="find"/> is empty with <see cref="SpreadsheetReplaceMatch.Part"/>, or <paramref name="match"/> is not a defined value.</exception>
+    public int CountReplaceInColumn(string fieldKey, string find, string replacement, SpreadsheetReplaceMatch match = SpreadsheetReplaceMatch.WholeCell) =>
+        Replacements(fieldKey, find, replacement, match).Count();
+
+    // The cells of a column a replacement changes, with their new text. The arguments are checked when it is called, not when it is read.
+    private IEnumerable<(int RowIndex, string Text)> Replacements(string fieldKey, string find, string replacement, SpreadsheetReplaceMatch match)
+    {
         ArgumentNullException.ThrowIfNull(fieldKey);
         ArgumentNullException.ThrowIfNull(find);
         ArgumentNullException.ThrowIfNull(replacement);
         if (!Enum.IsDefined(match)) throw new ArgumentException($"{match} is not a SpreadsheetReplaceMatch.", nameof(match));
         if (match == SpreadsheetReplaceMatch.Part && find.Length == 0) throw new ArgumentException("The text to find inside the cells is empty.", nameof(find));
         if (!Fields.Any(f => string.Equals(f.Column.Key, fieldKey, StringComparison.Ordinal))) throw new ArgumentException($"No column has the key '{fieldKey}'.", nameof(fieldKey));
+        return Changes(AllRows, find.Trim());
 
-        var wanted = find.Trim();
-        var changed = new List<int>();
-        foreach (var row in AllRows)
+        IEnumerable<(int, string)> Changes(IReadOnlyList<SpreadsheetRow> rows, string wanted)
         {
-            if (RowLocked(row.Index) || !row.Cells.TryGetValue(fieldKey, out var cell)) continue;
-            var text = match == SpreadsheetReplaceMatch.WholeCell
-                ? string.Equals(cell.Text.Trim(), wanted, StringComparison.OrdinalIgnoreCase) ? replacement.Trim() : cell.Text
-                : cell.Text.Replace(find, replacement, StringComparison.OrdinalIgnoreCase).Trim();
-            if (string.Equals(text, cell.Text, StringComparison.Ordinal)) continue;
-            _edits[(row.Index, fieldKey)] = text;
-            _serverRejections.Remove(row.Index);
-            changed.Add(row.Index);
+            foreach (var row in rows)
+            {
+                if (RowLocked(row.Index) || !row.Cells.TryGetValue(fieldKey, out var cell)) continue;
+                var text = match == SpreadsheetReplaceMatch.WholeCell
+                    ? string.Equals(cell.Text.Trim(), wanted, StringComparison.OrdinalIgnoreCase) ? replacement.Trim() : cell.Text
+                    : cell.Text.Replace(find, replacement, StringComparison.OrdinalIgnoreCase).Trim();
+                if (!string.Equals(text, cell.Text, StringComparison.Ordinal)) yield return (row.Index, text);
+            }
         }
-        if (changed.Count == 0) return 0;
-        ReparseRows(changed, alwaysRebuildQuestions: false);
-        Changed?.Invoke();
-        return changed.Count;
     }
 
     /// <summary>Leaves rows out of the import (reason <see cref="SpreadsheetDiscardReason.Manual"/>) and clears the selection.</summary>

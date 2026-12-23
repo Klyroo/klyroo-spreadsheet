@@ -599,6 +599,12 @@ importer.ReplaceInColumn("Country", "", "France");                              
 importer.ReplaceInColumn("City", "St.", "Saint", SpreadsheetReplaceMatch.Part);  // every occurrence inside a cell
 ```
 
+To show the count before the user confirms, `CountReplaceInColumn` takes the same arguments and returns how many cells would change, without changing anything or raising `Changed`:
+
+```csharp
+var count = importer.CountReplaceInColumn("Age", "n/a", "");   // 0: the button that applies it has nothing to do
+```
+
 The changed rows are checked again at once and raise one `Changed` event, so a column fixed this way can turn a page of invalid rows importable, and a replaced unknown choice answers its value question. Each changed cell is an edit: `SpreadsheetCellView.Edited` is `true` and `RevertCell` brings back the text of the file, cell by cell. The text matched is the one the editor shows (an earlier edit, else the file text), not the label of an option. Rows left out change too, so a row brought back reads like the others; rows the server accepted, and every row while a submit runs, do not. Like `EditCell`, the method does not check `Editable`: offer it on the columns your UI lets users edit. The wizard has no button for it yet; call it from your own control beside `KlySpreadsheetImport` (the component draws the change, since it listens to `Changed`).
 
 ## Export a template and the invalid rows
