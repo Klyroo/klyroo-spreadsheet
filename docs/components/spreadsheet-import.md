@@ -164,6 +164,51 @@ KeyboardNavigation="Grid" makes the review table an ARIA grid with one Tab stop:
 }
 ```
 
+### Find and replace in a column
+
+FindAndReplace adds a Find and replace button to the review toolbar. Its panel offers the columns the user may edit (Code, with Editable(false), is not one), the text to find, the text to put instead and Match the whole cell, letter case ignored, and counts the cells that would change as the user types. Replace all, or Enter in a text box, calls ReplaceInColumn: here france to FR fixes the two rows the two-letter rule blocks, and the live region announces how many cells changed. Each changed cell is an edit that Undo in the row inspector reverts, and Escape closes the panel with the focus back on its button. The panel needs an interactive render mode.
+
+```razor demo="SpreadsheetReplaceExample"
+<div class="flex w-full flex-col gap-3" data-testid="spreadsheet-replace-example">
+    <KlySpreadsheetImport Importer="_importer" Title="Import contacts" FindAndReplace="true" />
+    <p class="m-0 text-sm text-(--klyroo-text-muted)" data-testid="spreadsheet-replace-countries">Countries: @string.Join(", ", _importer.AllRows.Select(r => r.Cells.TryGetValue("country", out var cell) ? cell.Text : ""))</p>
+</div>
+
+@code {
+    public sealed class Contact
+    {
+        public string? Name { get; set; }
+        public string? Country { get; set; }
+        public string? Code { get; set; }
+    }
+
+    // Two rows spell the country out ("France", "france") where the column wants a two-letter code, so the review starts with two invalid rows.
+    private const string Csv = "Name;Country;Code\nAda;FR;A-1\nGrace;France;A-2\nLinus;FI;A-3\nMargaret;france;A-4\nAlan;GB;A-5\nEdsger;NL;A-6";
+
+    private SpreadsheetImporter<Contact> _importer = default!;
+
+    protected override void OnInitialized()
+    {
+        _importer = new SpreadsheetImporter<Contact>(SpreadsheetSchema.For<Contact>(s =>
+        {
+            s.Column(r => r.Name, c => c.Key("name").Label("Name").Required());
+            s.Column(r => r.Country, c => c.Key("country").Label("Country").Required()
+                .Rule(SpreadsheetRule.Pattern("^[A-Z]{2}$", "Use a two-letter code such as FR")));
+            // A column the user may not edit is not offered by Find and replace.
+            s.Column(r => r.Code, c => c.Key("code").Label("Code").Editable(false));
+            s.OnSubmit = _ => Task.FromResult<IReadOnlyList<SpreadsheetRejectedRow>?>(null);
+        }));
+        _importer.LoadText(Csv, "contacts.csv");
+        // Straight to the review: the file has no column or value to resolve.
+        while (_importer.CurrentStepKey != "review" && _importer.NextStep())
+        {
+        }
+        // The text under the wizard follows the replacements.
+        _importer.Changed += () => _ = InvokeAsync(StateHasChanged);
+    }
+}
+```
+
 ## API
 
 ### `KlySpreadsheetImport`
@@ -174,6 +219,7 @@ KeyboardNavigation="Grid" makes the review table an ARIA grid with one Tab stop:
 | Name | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `Class` | `string` |  | Classes added to the root element, merged last so they win over the theme. |
+| `FindAndReplace` | `bool` | `false` | Adds a Find and replace button to the review ( false by default). It shows a panel that replaces a value in every cell of a column the user may edit, with SpreadsheetReplaceMatch) : the column, the text to find, the text to put instead, and whether it is the whole cell (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it (Enter in a text box does too, Escape closes), and the live region announces how many changed. Each changed cell is an edit that Undo of the row inspector reverts. Interactive only. |
 | `Importer` | `SpreadsheetImporter` |  | The importer that holds the import state. The component renders it and calls its methods. Users load a file by choosing or dropping it on the file step (CSV, TSV, text, .xlsx or .xls , through CancellationToken) ) or by pasting rows; your code can also call String) or SpreadsheetWorkbook) . |
 | `KeyboardNavigation` | `SpreadsheetKeyboardNavigation` | `SpreadsheetKeyboardNavigation.None` | How the keyboard moves through the review table ( None by default: every check box and cell is a stop of the Tab key). Grid makes it an ARIA grid with one cell in the Tab order (a roving tabindex), edited the way a spreadsheet is: the arrows move from cell to cell, Home and End go to the ends of the row and, with Ctrl, of the page, PageUp and PageDown move by a screen of rows and, from the first or last row of the page, turn the page. Enter or F2 edits the cell, typing a character starts editing with that character (Backspace with an empty value), Enter commits and moves down (Shift+Enter up), Tab commits and moves right (Shift+Tab left), and Escape cancels; the focus stays on the grid when the page or the rows change. The keys are handled in the browser, with no round trip. Interactive only. Values: `None`, `Grid`. |
 | `MaxFileSize` | `Int64` |  | The largest file users can choose, in bytes. Defaults to 10 MB. |

@@ -215,6 +215,7 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `ClearAnswer(string fieldKey, string rawValue)` | `void` | Removes a user answer so the value falls back to the column's policy. |
 | `ClearFile()` | `void` | Unloads the file, clears every user decision and returns the wizard to the `file` step. |
 | `ClearSelection()` | `void` | Empties the selection. |
+| `CountReplaceInColumn(string fieldKey, string find, string replacement, SpreadsheetReplaceMatch match = WholeCell)` | `int` | The number of cells `SpreadsheetImporter.ReplaceInColumn` would change with the same arguments, without changing them: the count a find and replace shows before the user applies it. It reads each row of the column once and raises no event. |
 | `DiscardRows(IEnumerable<int> rowIndexes)` | `void` | Leaves rows out of the import (reason `SpreadsheetDiscardReason.Manual`) and clears the selection. |
 | `EditCell(int rowIndex, string fieldKey, string text)` | `void` | Replaces the text of one cell and revalidates that row (and, when the edit changes the row key, the other rows that share the old or the new key). The edit applies in the importer only and never changes the source file. It also clears a server rejection of that row. |
 | `ExportInvalidRowsCsv(Func<SpreadsheetRowIssue, string>? issueText = null, string issuesHeader = "Issues")` | `string` | Builds a CSV of the rows with errors so users can fix them in their own tool and import the file again. |
@@ -1006,6 +1007,7 @@ Components (1) · Static classes and extensions (2) · Classes (1) · Records (2
 
 | Parameter | Type | Description |
 | :--- | :--- | :--- |
+| `FindAndReplace` | `bool` | Adds a Find and replace button to the review (`false` by default). It shows a panel that replaces a value in every cell of a column the user may edit, with `SpreadsheetImporter.ReplaceInColumn`: the column, the text to find, the text to put instead, and whether it is the whole cell (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it (Enter in a text box does too, Escape closes), and the live region announces how many changed. Each changed cell is an edit that Undo of the row inspector reverts. Interactive only. |
 | `Importer` | `SpreadsheetImporter` | The importer that holds the import state. The component renders it and calls its methods. Users load a file by choosing or dropping it on the file step (CSV, TSV, text, `.xlsx` or `.xls`, through `SpreadsheetImporter.LoadFileAsync`) or by pasting rows; your code can also call `SpreadsheetImporter.LoadText` or `SpreadsheetImporter.LoadWorkbook`. |
 | `KeyboardNavigation` | `SpreadsheetKeyboardNavigation` | How the keyboard moves through the review table (`SpreadsheetKeyboardNavigation.None` by default: every check box and cell is a stop of the Tab key). `SpreadsheetKeyboardNavigation.Grid` makes it an ARIA grid with one cell in the Tab order (a roving tabindex), edited the way a spreadsheet is: the arrows move from cell to cell, Home and End go to the ends of the row and, with Ctrl, of the page, PageUp and PageDown move by a screen of rows and, from the first or last row of the page, turn the page. Enter or F2 edits the cell, typing a character starts editing with that character (Backspace with an empty value), Enter commits and moves down (Shift+Enter up), Tab commits and moves right (Shift+Tab left), and Escape cancels; the focus stays on the grid when the page or the rows change. The keys are handled in the browser, with no round trip. Interactive only. |
 | `MaxFileSize` | `long` | The largest file users can choose, in bytes. Defaults to 10 MB. |
@@ -1114,6 +1116,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `AnswerFor` (init) | `Func<string, string>` | The accessible name of the answer list, given the value (`"Answer for Gold"`). |
 | `Back` (init) | `string` | The Back button (`"Back"`). |
 | `Cancel` (init) | `string` | The button that cancels a running import or check (`"Cancel"`). |
+| `CellsReplaced` (init) | `Func<int, string>` | What the panel shows and the live region announces after a replacement, given the number of cells changed (`"3 cells replaced"`). |
 | `CheckAgain` (init) | `string` | The button that runs the checks again (`"Check again"`). |
 | `CheckCancelled` (init) | `string` | The state of the checks after a cancellation (`"The check was cancelled"`). |
 | `CheckFailed` (init) | `Func<string, string>` | The state of the checks after a failure whose text is meant for the user (`SpreadsheetUserMessageException`), given that text (`"The check failed: ..."`). |
@@ -1124,6 +1127,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `ChooseFileToContinue` (init) | `string` | The hint next to the disabled Continue button of the file step (`"Choose a file to continue"`). |
 | `ClearSelection` (init) | `string` | The button that empties the selection (`"Clear selection"`). |
 | `CloseInspector` (init) | `string` | The accessible name of the button that closes the inspector (`"Close inspector"`). |
+| `CloseReplace` (init) | `string` | The button that closes the find and replace (`"Close"`). |
 | `ColumnFor` (init) | `Func<string, string>` | The accessible name of the file column list, given the field label (`"Column for Email"`). |
 | `ColumnLimitNotice` (init) | `Func<int, string>` | The note shown when rows of a text file had more cells than the column limit and only the first ones were read, given the limit (`"Only the first 16,384 columns of the file are read."`). |
 | `ColumnNamesOnRow` (init) | `string` | The label of the header row list (`"Column names on row"`). |
@@ -1143,6 +1147,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `FileSummary` (init) | `Func<int, int, int, string>` | The summary of the loaded file, given the number of rows, the number of sheets and the row number of the header (`"120 rows · 2 sheets · Column names on row 1"`). |
 | `FileTooLarge` (init) | `Func<int, string>` | The error for a file over `MaxFileSize`, given the limit in megabytes, when it is a whole number of them (`"The file is larger than 10 MB."`). |
 | `FileTooLargeKilobytes` (init) | `Func<int, string>` | The error for a file over `MaxFileSize`, given the limit in kilobytes, when it is not a whole number of megabytes (`"The file is larger than 500 KB."`). |
+| `FindAndReplace` (init) | `string` | The button that shows and hides the find and replace of the review, when `KlySpreadsheetImport.FindAndReplace` is set (`"Find and replace"`). |
 | `FirstPage` (init) | `string` | The accessible name of the first page button (`"First page"`). |
 | `Import` (init) | `string` | The heading of the wizard when you set no `Title` (`"Import"`). |
 | `ImportAnotherFile` (init) | `string` | The button shown once the import is done (`"Import another file"`). |
@@ -1185,7 +1190,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `Optional` (init) | `string` | The mark of an optional expected column (`"optional"`). |
 | `OriginalValue` (init) | `Func<string, string>` | The tooltip of an edited cell, given the text in the file (`"Original: ada@exmaple.com"`). |
 | `PageOf` (init) | `Func<int, int, string>` | The page position, given the 1-based page and the page count (`"Page 2 of 3"`). |
-| `Pagination` (init) | `string` | The accessible name of the pager (`"Pagination"`). |
+| `Pagination` (init) | `string` | The name of the pager of the review (`"Pagination"`), which the title of the wizard follows in its accessible name (`"Pagination Import people"`). |
 | `PasteLabel` (init) | `string` | The accessible name of the paste box (`"Rows to import"`). |
 | `PastePlaceholder` (init) | `string` | The placeholder of the paste box (`"Paste the rows here, header row first"`). |
 | `PasteSummary` (init) | `string` | The heading of the paste area (`"Or paste rows copied from a spreadsheet"`). |
@@ -1194,6 +1199,14 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `Progress` (init) | `Func<int, int, string>` | The progress count, given the rows sent and the rows to send (`"40 of 120"`). |
 | `ReadingFile` (init) | `string` | The text of the drop zone while a file is read (`"Reading the file…"`). |
 | `Replace` (init) | `string` | The button that unloads the file to choose another (`"Replace"`). |
+| `ReplaceAll` (init) | `string` | The button that replaces the value in every matching cell of the column (`"Replace all"`). |
+| `ReplaceColumn` (init) | `string` | The label of the column list of the find and replace (`"Column"`). |
+| `ReplaceFind` (init) | `string` | The label of the text to find (`"Find"`). |
+| `ReplaceHint` (init) | `string` | The note under the find and replace: letter case and undo (`"Letter case is ignored. Each changed cell can be undone in the row inspector."`). |
+| `ReplaceMatches` (init) | `Func<int, string>` | The preview of the find and replace: how many cells would change, given that number (`"3 cells to change"`, `"No cell to change"`). |
+| `ReplaceTitle` (init) | `string` | The heading and accessible name of the find and replace panel (`"Replace a value in a column"`). |
+| `ReplaceWholeCell` (init) | `string` | The label of the check box that matches the whole cell instead of a part of it (`"Match the whole cell"`). |
+| `ReplaceWith` (init) | `string` | The label of the replacement text (`"Replace with"`). |
 | `RequiredColumnsMissing` (init) | `Func<int, string>` | The hint of the columns step, given the number of required columns without a file column (`"Required columns missing: 2"`). |
 | `Restore` (init) | `string` | The button that brings the selected rows back (`"Restore"`). |
 | `RestoreRow` (init) | `string` | The button that brings the inspected row back (`"Restore this row"`). |
