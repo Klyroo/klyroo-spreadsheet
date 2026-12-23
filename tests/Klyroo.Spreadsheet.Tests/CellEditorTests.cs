@@ -93,4 +93,26 @@ public sealed class CellEditorTests : BunitContext
         Assert.Single(cut.FindAll(Editor));
         Assert.Equal(36, importer.Value(0).Age);
     }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData("Escape")]
+    [InlineData("Tab")]
+    public void The_keys_of_an_input_method_composition_neither_commit_nor_cancel(string key)
+    {
+        var importer = ReviewOf("Name;Age\nAda;36");
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+        cut.Find(AgeTrigger).Click();
+
+        cut.Find(Editor).Input("40");
+        cut.Find(Editor).KeyDown(new KeyboardEventArgs { Key = key, IsComposing = true });
+
+        Assert.Single(cut.FindAll(Editor));                         // the input method confirmed or cancelled its conversion only
+        Assert.Equal(36, importer.Value(0).Age);
+
+        cut.Find(Editor).KeyDown(new KeyboardEventArgs { Key = "Enter" });
+
+        Assert.Equal(40, importer.Value(0).Age);
+        Assert.Empty(cut.FindAll(Editor));
+    }
 }

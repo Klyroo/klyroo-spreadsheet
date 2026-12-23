@@ -141,7 +141,7 @@ globalThis.document = {
 globalThis.innerHeight = 200;  // five rows of 40 px: a screen is four rows
 globalThis.getComputedStyle = element => ({ direction: element.getAttribute('dir') === 'rtl' ? 'rtl' : 'ltr' });
 
-const { gridMove, gridTyped, gridNavigation } = await import('../../src/Klyroo.Spreadsheet/wwwroot/klyroo-spreadsheet.js');
+const { gridMove, gridTyped, gridComposing, gridNavigation } = await import('../../src/Klyroo.Spreadsheet/wwwroot/klyroo-spreadsheet.js');
 
 const TRIGGER = 'button[data-slot=spreadsheet-cell-trigger]';
 
@@ -214,7 +214,12 @@ const cell = (grid, row, col) => grid.table.rows[row].cells[col];
 const editorOf = grid => grid.table.querySelector('[data-slot=spreadsheet-cell-editor]');
 
 function press(grid, key, extra = {}, target = document.activeElement) {
-    const event = { key, target, preventDefault() { this.defaultPrevented = true; }, defaultPrevented: false, ...extra };
+    const event = {
+        key, target, defaultPrevented: false, propagationStopped: false,
+        preventDefault() { this.defaultPrevented = true; },
+        stopPropagation() { this.propagationStopped = true; },
+        ...extra,
+    };
     for (const listener of grid.root.listeners.keydown ?? []) listener(event);
     return event;
 }
@@ -242,6 +247,21 @@ test('gridTyped tells the keys that type into a cell', () => {
     assert.equal(gridTyped({ key: 'Enter' }), null);
     assert.equal(gridTyped({ key: 'ArrowDown' }), null);
     assert.equal(gridTyped({ key: 'a', isComposing: true }), null);
+});
+
+test(' the keys of an input method or a dead key in progress', () => {
+    assert.equal(gridComposing({ key: 'a', isComposing: true }), true);
+    assert.equal(gridComposing({ key: 'Enter', isComposing: true }), true);
+    assert.equal(gridComposing({ key: 'Enter', keyCode: 229 }), true);           // Safari: the composition ended before this keydown
+    assert.equal(gridComposing({ key: 'Process', keyCode: 229 }), true);
+    assert.equal(gridComposing({ key: 'Process' }), true);
+    assert.equal(gridComposing({ key: 'Enter', keyCode: 13 }), false);
+    assert.equal(gridComposing({ key: 'Dead', keyCode: 219 }), false);          // a dead key alone: nothing to compose yet
+    assert.equal(gridTyped({ key: 'Dead' }), null);
+    assert.equal(gridTyped({ key: 'Dead', altKey: true }), null);                // Option+E on a Mac
+    assert.equal(gridTyped({ key: 'ê' }), 'ê');                                  // the letter the dead key made
+    assert.equal(gridTyped({ key: 'k', keyCode: 229 }), null);
+    assert.equal(gridTyped({ key: 'Process', keyCode: 229 }), null);
 });
 
 test('one element is in the Tab order, and the arrows move it from control to control, or to the cell when it has none', () => {
@@ -473,4 +493,75 @@ test('starting twice on the same root listens once', () => {
     const grid = review();
     gridNavigation(grid.root);
     assert.equal(grid.root.listeners.keydown.length, 1);
+});
+
+test('the Enter that confirms an input method composition in the editor neither commits nor moves, and does not reach .NET', () => {
+    for (const extra of [{ isComposing: true }, { keyCode: 229 }]) {
+        const grid = review();
+        cell(grid, 2, 3).children[0].focus();
+        press(grid, 'Enter');
+        grid.render();
+        const editor = editorOf(grid);
+        const confirm = press(grid, 'Enter', extra, editor);
+        assert.equal(confirm.defaultPrevented, false, JSON.stringify(extra));   // the input method confirms the text
+        assert.equal(confirm.propagationStopped, true, JSON.stringify(extra));  // the editor's handler in .NET does not commit
+        grid.render();
+        assert.equal(document.activeElement, editor);
+
+        // The next Enter is the user's: it commits and moves down.
+        const commit = press(grid, 'Enter', { keyCode: 13 }, editor);
+        assert.equal(commit.defaultPrevented, true);
+        assert.equal(commit.propagationStopped, false);
+        grid.close();
+        grid.render();
+        assert.equal(document.activeElement, cell(grid, 3, 3).children[0], JSON.stringify(extra));
+    }
+});
+
+test('Escape and Tab of a composition in the editor are the input method\'s; other composing keys go on to .NET', () => {
+    const grid = review();
+    cell(grid, 2, 3).children[0].focus();
+    press(grid, 'Enter');
+    grid.render();
+    const editor = editorOf(grid);
+    for (const key of ['Escape', 'Tab']) {
+        const event = press(grid, key, { isComposing: true }, editor);
+        assert.equal(event.defaultPrevented, false, key);
+        assert.equal(event.propagationStopped, true, key);
+    }
+    const letter = press(grid, 'a', { isComposing: true }, editor);
+    assert.equal(letter.propagationStopped, false);
+    grid.close();                                                       // a click elsewhere commits, as .NET does on blur
+    grid.render();
+    assert.equal(document.activeElement, cell(grid, 2, 3).children[0]); // no commit asked the focus to move
+});
+
+test('on a cell, the keys of a composition neither move, open the editor nor type', () => {
+    const grid = review();
+    const value = cell(grid, 2, 3).children[0];
+    value.focus();
+    for (const [key, extra] of [['Enter', { isComposing: true }], ['ArrowDown', { isComposing: true }], ['Process', { keyCode: 229 }],
+        ['k', { keyCode: 229 }], ['F2', { isComposing: true }], ['Backspace', { keyCode: 229 }], ['End', { isComposing: true, ctrlKey: true }]]) {
+        const event = press(grid, key, extra);
+        assert.equal(event.defaultPrevented, false, key);
+        assert.equal(event.propagationStopped, false, key);
+        assert.equal(document.activeElement, value, key);
+    }
+    assert.deepEqual(grid.clicks, []);
+});
+
+test('a dead key types nothing, and the letter it makes starts editing, before the editor appears too', () => {
+    const grid = review();
+    cell(grid, 1, 3).children[0].focus();
+    const dead = press(grid, 'Dead', { keyCode: 219 });
+    assert.equal(dead.defaultPrevented, false);
+    assert.deepEqual(grid.clicks, []);
+    assert.equal(document.activeElement, cell(grid, 1, 3).children[0]);
+    press(grid, 'ê');
+    press(grid, 'Dead', { keyCode: 219 });                              // a round trip later: the button still has the focus
+    press(grid, 'é');
+    assert.deepEqual(grid.clicks, ['Ada']);
+    grid.render();
+    assert.equal(editorOf(grid).value, 'êé');
+    assert.equal(grid.typed, 'êé');
 });

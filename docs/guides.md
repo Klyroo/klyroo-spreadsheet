@@ -583,7 +583,9 @@ By default every check box and cell of the review table is a stop of the Tab key
 
 The focus goes to the control of a cell (its check box, the button of its row number or of its value), or to the cell itself when it has none or the row is left out. It stays on the grid when a render takes it away: after a commit that moves the row out of the current filter (a row fixed under "With errors"), the focus stays at its place, on the row that took it; after a row is left out, it goes to the nearest cell. The keys are handled in the browser, with no round trip per key, and the characters typed before the editor appears (a round trip on Blazor Server) are kept. Controls outside the table (filters, pager, selection bar) keep their own keys. The table is named by `SpreadsheetTexts.ReviewGrid` and described by `ReviewGridKeys`, which screen readers read when the focus enters it, and its rows carry `aria-rowindex` across pages ("row 52 of 300").
 
-The mode is off by default, so the Tab order of existing apps does not change, and it is interactive only: a static or prerendered table stays a plain table. A character typed through an input method editor (Chinese, Japanese) or a dead key does not start editing: use Enter or F2 first.
+The keys of a composition belong to the input method. In the editor, the Enter that confirms a conversion of an input method editor (Chinese, Japanese, Korean) and the Escape that cancels it neither commit nor cancel the cell: the next Enter commits. This holds without the grid mode too, except in Safari, which reports that Enter as a plain one to .NET; the grid mode tells it apart in the browser. A dead key (`^` then `e` on a French keyboard) types nothing by itself, and the letter it makes (`ê`) starts editing like any character. On a cell, a key the input method takes neither moves nor starts editing, because a cell is not a text field the input method can write into: press Enter or F2 first, then type.
+
+The mode is off by default, so the Tab order of existing apps does not change, and it is interactive only: a static or prerendered table stays a plain table.
 
 ## Replace a value in a whole column
 

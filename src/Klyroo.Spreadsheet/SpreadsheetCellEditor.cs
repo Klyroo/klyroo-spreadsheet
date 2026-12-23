@@ -44,7 +44,10 @@ internal sealed class SpreadsheetCellEditor : ComponentBase
         builder.CloseElement();
     }
 
-    private Task OnKeyDown(KeyboardEventArgs e) => e.Key switch
+    // The keys of a composition (an input method editor, a dead key) are the input method's: the Enter that confirms a conversion
+    // and the Escape that cancels it must not commit or cancel the cell. Safari, which ends the composition before that keydown,
+    // is handled in the grid mode by klyroo-spreadsheet.js (keyCode 229), which .NET does not receive.
+    private Task OnKeyDown(KeyboardEventArgs e) => e.IsComposing ? Task.CompletedTask : e.Key switch
     {
         "Enter" => OnCommit.InvokeAsync((_text, true)),
         "Escape" => OnCancel.InvokeAsync(),

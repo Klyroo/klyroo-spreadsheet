@@ -26,9 +26,14 @@ export function downloadText(fileName, text, mimeType) {
      the focus stays at its place, where the next row now is.
    - When the focus was in the grid and is lost to a render (a row left out, a page or a filter that changes the rows), it goes back to the
      same place, or the nearest one. A click elsewhere on the page is left alone.
+   - The keys of a composition (an input method editor for Chinese, Japanese or Korean, or a dead key) are the input method's: they do not
+     move, open or type into a cell, and in the editor the Enter that confirms a conversion and the Escape that cancels it neither commit
+     nor cancel the cell (.NET is not told). A dead key types nothing; the accented letter it makes with the next key starts editing.
    Rows and columns are counted by their place in the table: every row of the page is rendered. */
 const GRID_EDITOR = '[data-slot=spreadsheet-cell-editor]';
 const GRID_TRIGGER = '[data-slot=spreadsheet-cell-trigger]';
+// The keys the cell editor commits or cancels on (SpreadsheetCellEditor).
+const GRID_EDITOR_KEYS = new Set(['Enter', 'Tab', 'Escape']);
 
 /** Where a key moves the focus: position and result are {row, col}, row from 1 (the header) to bounds.rows, col from 0; null for a key that does not move. */
 export function gridMove(key, position, bounds, options) {
@@ -50,9 +55,18 @@ export function gridMove(key, position, bounds, options) {
   return { row, col };
 }
 
-/** The text a key types into a cell: the character, '' for Backspace (an empty editor), null for a key that types nothing. AltGr (Ctrl+Alt on Windows) types characters. */
+/**
+ * Whether a key belongs to a composition: one an input method editor (Chinese, Japanese, Korean) or a dead key is making (isComposing), or
+ * one an input method took (keyCode 229, key "Process"). Safari ends the composition before the keydown of the Enter that confirms it, so that
+ * Enter is told by its keyCode 229 alone.
+ */
+export function gridComposing(event) {
+  return event.isComposing === true || event.keyCode === 229 || event.key === 'Process';
+}
+
+/** The text a key types into a cell: the character, '' for Backspace (an empty editor), null for a key that types nothing. AltGr (Ctrl+Alt on Windows) types characters. A dead key ("Dead") types nothing: the letter it makes comes with the next key. */
 export function gridTyped(event) {
-  if (event.isComposing || event.metaKey) return null;
+  if (gridComposing(event) || event.metaKey) return null;
   if (event.ctrlKey !== event.altKey) return null;
   if (event.key === 'Backspace') return event.ctrlKey ? null : '';
   // Space activates the control of the cell (it opens the editor with the value), as on a button.
@@ -142,6 +156,12 @@ function gridKey(root, table, state, event) {
   if (event.defaultPrevented || !target || !table.contains(target)) return;
   const cell = gridCellOf(table, target);
   if (!cell) return;
+  if (gridComposing(event)) {
+    // The input method's own key: Enter confirms the text and Escape cancels the conversion, in the editor as on a cell. The editor's
+    // handler in .NET listens on the document: stopped here, it neither commits nor cancels. The default action is the input method's.
+    if (target.matches(GRID_EDITOR) && GRID_EDITOR_KEYS.has(event.key)) event.stopPropagation();
+    return;
+  }
   if (target.matches(GRID_EDITOR)) return gridEditorKey(table, state, cell, target, event);
 
   const trigger = cell.querySelector(GRID_TRIGGER);
