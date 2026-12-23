@@ -204,6 +204,13 @@
     /// in the browser, with no round trip. Interactive only.
     /// </summary>
     [Parameter] public SpreadsheetKeyboardNavigation KeyboardNavigation { get; set; }
+    /// <summary>
+    /// Adds a Find and replace button to the review (<see langword="false"/> by default). It shows a panel that replaces a value in every cell of a column the user
+    /// may edit, with <see cref="SpreadsheetImporter.ReplaceInColumn"/>: the column, the text to find, the text to put instead, and whether it is the whole cell
+    /// (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it (Enter in a text box does
+    /// too, Escape closes), and the live region announces how many changed. Each changed cell is an edit that Undo of the row inspector reverts. Interactive only.
+    /// </summary>
+    [Parameter] public bool FindAndReplace { get; set; }
     /// <summary>Shows the step bar and the Back, Continue and Import buttons. When <see langword="false"/> only the current step is rendered and your code moves between steps with the importer's step methods.</summary>
     [Parameter] public bool Wizard { get; set; } = true;
 
@@ -241,8 +248,15 @@
                 case SpreadsheetSubmitStatus.Error:
                     return importer.SubmitError is { Length: > 0 } error ? $"{T.ImportFailed}. {error}" : T.ImportFailed;
             }
-            if (importer.CurrentStepKey != "review") return "";
+            if (importer.CurrentStepKey != "review")
+            {
+                // The find and replace belongs to the review: it is closed when the review is left, so coming back does not move the focus into it.
+                _replaceOpen = false;
+                _replacedAnnouncement = null;
+                return "";
+            }
             var counts = T.LiveReview(importer.ImportableRows.Count, importer.InvalidRows.Count, importer.DiscardedRows.Count);
+            if (_replacedAnnouncement is { } replaced) counts = $"{replaced}. {counts}";
             return importer.HasAsyncChecks && importer.ValidationStatus == SpreadsheetValidationStatus.Running ? $"{T.CheckingRows} {counts}" : counts;
         }
     }
@@ -723,6 +737,17 @@
                             }
                         </select>
                     }
+                    @if (ShowReplace)
+                    {
+                        <button type="button" @ref="_replaceToggle"
+                                aria-expanded="@(_replaceOpen ? "true" : "false")"
+                                aria-controls="@(_replaceOpen ? _replaceId : null)"
+                                class="inline-flex h-8 items-center rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg) px-3 text-xs font-semibold text-(--klyroo-text) hover:bg-(--klyroo-bg-muted)"
+                                data-slot="spreadsheet-replace-toggle"
+                                @onclick="ToggleReplace">
+                            @T.FindAndReplace
+                        </button>
+                    }
                 </div>
 
                 <input type="search"
@@ -733,6 +758,11 @@
                        data-slot="spreadsheet-review-search"
                        @oninput="@(e => Importer.SetReviewSearch(e.Value?.ToString() ?? ""))" />
             </div>
+
+            @if (ShowReplace && _replaceOpen)
+            {
+                @RenderReplacePanel()
+            }
 
             @if (Importer.InvalidRows.Count > 0)
             {
@@ -1237,8 +1267,43 @@
         builder.CloseComponent();
     };
 
+    // The find and replace (FindAndReplace): a button of the toolbar shows a panel of its own, so that typing in it renders the panel, not the table.
+    private bool _replaceOpen;
+    private bool _focusReplaceToggle;
+    private ElementReference _replaceToggle;
+    private readonly string _replaceId = $"kly-ss-replace-{Guid.NewGuid():N}";
+    // What the live region says after a replacement, before the counts, until the panel closes or a cell is edited.
+    private string? _replacedAnnouncement;
+
+    private bool ShowReplace => FindAndReplace && Importer.Fields.Any(f => f.Column.Editable);
+
+    private void ToggleReplace()
+    {
+        _replaceOpen = !_replaceOpen;
+        _replacedAnnouncement = null;
+    }
+
+    private void CloseReplace()
+    {
+        _replaceOpen = false;
+        _replacedAnnouncement = null;
+        _focusReplaceToggle = true;
+    }
+
+    private RenderFragment RenderReplacePanel() => builder =>
+    {
+        builder.OpenComponent<SpreadsheetReplacePanel>(0);
+        builder.AddComponentParameter(1, nameof(SpreadsheetReplacePanel.Importer), Importer);
+        builder.AddComponentParameter(2, nameof(SpreadsheetReplacePanel.Texts), T);
+        builder.AddComponentParameter(3, nameof(SpreadsheetReplacePanel.Id), _replaceId);
+        builder.AddComponentParameter(4, nameof(SpreadsheetReplacePanel.OnReplaced), EventCallback.Factory.Create<int>(this, n => _replacedAnnouncement = T.CellsReplaced(n)));
+        builder.AddComponentParameter(5, nameof(SpreadsheetReplacePanel.OnClose), EventCallback.Factory.Create(this, CloseReplace));
+        builder.CloseComponent();
+    };
+
     private void StartCellEdit(int rowIndex, string fieldKey, string currentText)
     {
+        _replacedAnnouncement = null;
         _editingCell = (rowIndex, fieldKey);
         _editingText = currentText;
     }
@@ -1289,6 +1354,11 @@
         {
             _focusCellTrigger = null;
             if (_cellTriggers.TryGetValue(cell, out var trigger)) await FocusAsync(trigger);
+        }
+        if (_focusReplaceToggle)
+        {
+            _focusReplaceToggle = false;
+            if (ShowReplace && Importer.CurrentStepKey == "review") await FocusAsync(_replaceToggle);
         }
     }
 
