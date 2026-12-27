@@ -79,7 +79,7 @@ jobs:
       - name: Test
         run: dotnet test Klyroo.Spreadsheet.slnx -c Release --no-build --nologo
       - name: Test the browser script
-        run: node --test tests/js/
+        run: node --test tests/js/*.test.mjs
       - name: NativeAOT and trimming analyzers on the .Core libraries
         run: |
           # Only the libraries that declare NativeAOT compatibility: the global properties would otherwise also flow into

@@ -1,4 +1,4 @@
-// Run with: node --test tests/js/
+// Run with: node --test tests/js/*.test.mjs
 // The grid keyboard mode of the review table (KeyboardNavigation="Grid"). The DOM is a minimal stand-in: a root, the review table, the pager
 // and the few selectors the script uses. What .NET does (open the editor on a click, close it on a commit, change the page) is done by the test,
 // then the mutation observer is run, as the browser runs it after Blazor applies a render.
