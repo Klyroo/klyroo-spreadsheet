@@ -109,16 +109,22 @@ public sealed class WideFileTests : BunitContext
         // 20 rows of 2,000 cells that match no column: every cell is compared with every column of the schema.
         var text = string.Join('\n', Enumerable.Range(0, SpreadsheetImporter.HeaderScanRows).Select(r => Row(2_000, $"Ünmatched {r} ")));
 
-        var growth = TimeBudget.Growth(columns =>
+        long Allocated(int columns)
         {
             var schema = SpreadsheetSchema.For<ImportRow>(s =>
             {
                 foreach (var property in TextProperties.Take(columns)) s.Column(property, c => c.Headers("Other spelling", "Third spelling"));
             });
-            return () => new SpreadsheetImporter<ImportRow>(schema).LoadText(text, "wide.csv");
-        }, 5);
+            void Load() => new SpreadsheetImporter<ImportRow>(schema).LoadText(text, "wide.csv");
+            Load();                                         // fills the caches of the schema
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Load();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
 
-        // Normalizing each cell once per column made 20 columns cost 3.3 times 5 columns; normalizing it once, 1.5 to 1.8 times.
-        Assert.True(growth < 2.5, $"A schema of 20 columns took {growth:F1} times as long as one of 5");
+        // Normalizing a cell allocates, so the memory counts how often it is done. A time would depend on how busy the machine is.
+        var growth = Allocated(20) / (double)Allocated(5);
+
+        Assert.True(growth < 1.5, $"A schema of 20 columns allocated {growth:F2} times as much as one of 5");
     }
 }
