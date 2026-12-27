@@ -31,7 +31,7 @@ public static partial class SpreadsheetLocales
     };
 
     /// <summary>The codes whose texts were reviewed by a native speaker. The other sets are drafts waiting for review.</summary>
-    public static IReadOnlyList<string> ReviewedCodes { get; } = ["en", "fr"];
+    public static IReadOnlyList<string> ReviewedCodes { get; } = (string[])["en", "fr"];
 
     /// <summary>English.</summary>
     public static SpreadsheetTexts En { get; } = new();
