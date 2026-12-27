@@ -44,7 +44,7 @@ public static partial class SpreadsheetLocales
         SavedMappingApplied = "A correspondência de colunas guardada foi aplicada.",
         RowLimitNotice = (limit, left) => $"Só são importadas as primeiras {Grouped(limit, ".")} linhas. Linhas excluídas por causa do limite: {Grouped(left, ".")}.",
         ColumnLimitNotice = limit => $"Só são lidas as primeiras {Grouped(limit, ".")} colunas do ficheiro.",
-        RuleDisabledNotice = (column, rule) => $"A verificação «{rule}» de {column} foi interrompida após várias expirações do tempo limite. Os restantes valores não foram verificados.",
+        RuleDisabledNotice = (column, rule) => $"A verificação «{rule}» de {column} foi interrompida após várias expirações do tempo limite. Os valores restantes não foram verificados.",
         RuleFailedNotice = (column, rule) => $"A verificação «{rule}» de {column} foi interrompida após falhas repetidas. Os valores restantes não foram verificados.",
         UseSuggestion = "Usá-la",
         SuggestionText = (header, samples) => $"«{header}» tem valores como {samples}",
