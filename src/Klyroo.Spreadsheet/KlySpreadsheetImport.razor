@@ -10,11 +10,11 @@
     var steps = Importer.GetSteps();
     var currentStep = steps.FirstOrDefault(s => s.Key == Importer.CurrentStepKey) ?? steps[0];
 
-    <div class="@RootClass" data-slot="spreadsheet-import" data-step="@currentStep.Key" @attributes="AdditionalAttributes">
+    <div @ref="_root" class="@RootClass" data-slot="spreadsheet-import" data-step="@currentStep.Key" @attributes="AdditionalAttributes">
         @* Wizard Header *@
         <header class="flex flex-wrap items-center justify-between gap-3 border-b border-(--klyroo-border) pb-3" data-slot="spreadsheet-header">
             <div class="flex flex-wrap items-center gap-2.5">
-                <h2 class="m-0 text-base font-bold text-(--klyroo-text-highlighted)" data-slot="spreadsheet-title">@(Title ?? T.Import)</h2>
+                <h2 id="@TitleId" class="m-0 text-base font-bold text-(--klyroo-text-highlighted)" data-slot="spreadsheet-title">@(Title ?? T.Import)</h2>
                 @if (Importer.FileLoaded && !string.IsNullOrEmpty(Importer.FileName))
                 {
                     <span class="whitespace-nowrap rounded-full bg-(--klyroo-bg-muted) px-2.5 py-0.5 text-xs font-medium text-(--klyroo-text-muted)"
@@ -46,7 +46,7 @@
                                 <span>@T.StepTitle(step.Key, step.Label)</span>
                                 @if (isSkipped)
                                 {
-                                    <span class="whitespace-nowrap text-[11px] font-medium opacity-80">@T.NothingToDo</span>
+                                    <span class="whitespace-nowrap text-[11px] font-medium">@T.NothingToDo</span>
                                 }
                             </button>
                         </li>
@@ -195,8 +195,39 @@
     [Parameter] public EventCallback<SpreadsheetDownload> OnDownload { get; set; }
     /// <summary>Called with the current <see cref="SpreadsheetMappingProfile"/> when the user changes the column mapping or answers a value question (and when your code does it through the importer), so the app can store it and give it back through <see cref="SpreadsheetImporter.SavedMapping"/>. It is not called when a file is loaded or when a saved mapping is applied automatically.</summary>
     [Parameter] public EventCallback<SpreadsheetMappingProfile> OnMappingProfileChanged { get; set; }
+    /// <summary>
+    /// How the keyboard moves through the review table (<see cref="SpreadsheetKeyboardNavigation.None"/> by default: every check box and cell is a stop of the Tab key).
+    /// <see cref="SpreadsheetKeyboardNavigation.Grid"/> makes it an ARIA grid with one cell in the Tab order (a roving tabindex), edited the way a spreadsheet is: the arrows move
+    /// from cell to cell, Home and End go to the ends of the row and, with Ctrl, of the page, PageUp and PageDown move by a screen of rows and, from the first or last row of the
+    /// page, turn the page. Enter or F2 edits the cell, typing a character starts editing with that character (Backspace with an empty value), Enter commits and moves down
+    /// (Shift+Enter up), Tab commits and moves right (Shift+Tab left), and Escape cancels; the focus stays on the grid when the page or the rows change. The keys are handled
+    /// in the browser, with no round trip. Interactive only.
+    /// </summary>
+    [Parameter] public SpreadsheetKeyboardNavigation KeyboardNavigation { get; set; }
+    /// <summary>
+    /// Adds a Find and replace button to the review (<see langword="false"/> by default). It shows a panel that replaces a value in every cell of a column the user
+    /// may edit, with <see cref="SpreadsheetImporter.ReplaceInColumn"/>: the column, the text to find, the text to put instead, and whether it is the whole cell
+    /// (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it (Enter in a text box does
+    /// too, Escape closes), and the live region announces how many changed. Each changed cell is an edit that Undo of the row inspector reverts. Interactive only.
+    /// </summary>
+    [Parameter] public bool FindAndReplace { get; set; }
     /// <summary>Shows the step bar and the Back, Continue and Import buttons. When <see langword="false"/> only the current step is rendered and your code moves between steps with the importer's step methods.</summary>
     [Parameter] public bool Wizard { get; set; } = true;
+
+    // RendererInfo is read only in the grid mode: a test host that does not set it would throw otherwise.
+    private bool GridKeys => KeyboardNavigation == SpreadsheetKeyboardNavigation.Grid && RendererInfo.IsInteractive;
+
+    // The cell the arrows land on shows where the focus is, whether the focus is on the cell or on its control.
+    private const string GridCellClass = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--klyroo-primary)";
+
+    private ElementReference _root;
+    private bool _gridStarted;
+    // The id of the description of the grid, unique per component on the page.
+    private readonly string _gridKeysId = $"kly-ss-grid-keys-{Guid.NewGuid():N}";
+    // The ids of the title and of the name of the pager, which is named by both.
+    private readonly string _idPrefix = $"kly-ss-{Guid.NewGuid():N}";
+    private string TitleId => $"{_idPrefix}-title";
+    private string PagerLabelId => $"{_idPrefix}-pager";
 
     // The texts of the current locale, with the changes made in AddKlyrooSpreadsheet.
     private SpreadsheetTexts T => Options.Extension<KlyrooSpreadsheetOptions>().ResolveTexts(CurrentLocale.Code);
@@ -221,8 +252,15 @@
                 case SpreadsheetSubmitStatus.Error:
                     return importer.SubmitError is { Length: > 0 } error ? $"{T.ImportFailed}. {error}" : T.ImportFailed;
             }
-            if (importer.CurrentStepKey != "review") return "";
+            if (importer.CurrentStepKey != "review")
+            {
+                // The find and replace belongs to the review: it is closed when the review is left, so coming back does not move the focus into it.
+                _replaceOpen = false;
+                _replacedAnnouncement = null;
+                return "";
+            }
             var counts = T.LiveReview(importer.ImportableRows.Count, importer.InvalidRows.Count, importer.DiscardedRows.Count);
+            if (_replacedAnnouncement is { } replaced) counts = $"{replaced}. {counts}";
             return importer.HasAsyncChecks && importer.ValidationStatus == SpreadsheetValidationStatus.Running ? $"{T.CheckingRows} {counts}" : counts;
         }
     }
@@ -401,6 +439,7 @@
                     </button>
                 </div>
 
+                @RenderColumnLimitNotice()
                 @RenderRowLimitNotice()
             @RenderRuleNotice()
                 @RenderSavedMappingNotice()
@@ -465,6 +504,16 @@
                         var ruleColumn = Importer.Fields.FirstOrDefault(f => f.Column.Key == disabled.ColumnKey)?.Column.EffectiveLabel ?? disabled.ColumnKey;
                     }
                     @(disabled.Reason == SpreadsheetDisabledReason.Failures ? T.RuleFailedNotice(ruleColumn, disabled.RuleCode) : T.RuleDisabledNotice(ruleColumn, disabled.RuleCode))
+                </p>
+            }
+        </text>;
+
+    private RenderFragment RenderColumnLimitNotice() =>
+        @<text>
+            @if (Importer.CurrentSheet is { ColumnsLeftOut: true })
+            {
+                <p class="m-0 rounded-(--klyroo-radius) bg-(--klyroo-warning)/15 px-3 py-2 text-xs text-(--klyroo-warning-text)" role="status" data-slot="spreadsheet-column-limit">
+                    @T.ColumnLimitNotice(SpreadsheetSheet.MaxColumns)
                 </p>
             }
         </text>;
@@ -647,7 +696,8 @@
 
             @* Toolbar *@
             <div class="flex flex-wrap items-center justify-between gap-2" data-slot="spreadsheet-toolbar">
-                <div class="flex items-center gap-1" role="tablist">
+                @* Filters of one table, not tabs with their own panels: toggle buttons, as KlyToggleGroup renders them. *@
+                <div class="flex items-center gap-1" role="group" aria-label="@T.ReviewFilters" data-slot="spreadsheet-review-filters">
                     @foreach (var tab in Enum.GetValues<SpreadsheetReviewTab>())
                     {
                         var active = Importer.ReviewTab == tab;
@@ -658,7 +708,7 @@
                             SpreadsheetReviewTab.Discarded => T.TabDiscarded(Importer.DiscardedRows.Count),
                             _ => T.TabAll(Importer.AllRows.Count),
                         };
-                        <button type="button" role="tab" aria-selected="@(active ? "true" : "false")"
+                        <button type="button" aria-pressed="@(active ? "true" : "false")"
                                 class="rounded-(--klyroo-radius) px-2.5 py-1 text-xs font-semibold @(active ? "bg-(--klyroo-bg-muted) text-(--klyroo-text-highlighted)" : "text-(--klyroo-text-muted) hover:text-(--klyroo-text)")"
                                 data-slot="spreadsheet-review-tab"
                                 data-tab="@tab.ToString().ToLowerInvariant()"
@@ -691,6 +741,17 @@
                             }
                         </select>
                     }
+                    @if (ShowReplace)
+                    {
+                        <button type="button" @ref="_replaceToggle"
+                                aria-expanded="@(_replaceOpen ? "true" : "false")"
+                                aria-controls="@(_replaceOpen ? _replaceId : null)"
+                                class="inline-flex h-8 items-center rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg) px-3 text-xs font-semibold text-(--klyroo-text) hover:bg-(--klyroo-bg-muted)"
+                                data-slot="spreadsheet-replace-toggle"
+                                @onclick="ToggleReplace">
+                            @T.FindAndReplace
+                        </button>
+                    }
                 </div>
 
                 <input type="search"
@@ -701,6 +762,11 @@
                        data-slot="spreadsheet-review-search"
                        @oninput="@(e => Importer.SetReviewSearch(e.Value?.ToString() ?? ""))" />
             </div>
+
+            @if (ShowReplace && _replaceOpen)
+            {
+                @RenderReplacePanel()
+            }
 
             @if (Importer.InvalidRows.Count > 0)
             {
@@ -732,41 +798,60 @@
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 <div class="@(Importer.InspectedRow is not null ? "lg:col-span-8" : "lg:col-span-12") overflow-x-auto rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg) bg-no-repeat [background-image:linear-gradient(var(--klyroo-bg),var(--klyroo-bg)),linear-gradient(var(--klyroo-bg),var(--klyroo-bg)),linear-gradient(to_right,color-mix(in_oklab,var(--klyroo-text)_30%,transparent),color-mix(in_oklab,var(--klyroo-text)_10%,transparent)_40%,transparent),linear-gradient(to_left,color-mix(in_oklab,var(--klyroo-text)_30%,transparent),color-mix(in_oklab,var(--klyroo-text)_10%,transparent)_40%,transparent)] [background-position:left_top,right_top,left_top,right_top] [background-size:2.5rem_100%,2.5rem_100%,2.5rem_100%,2.5rem_100%] [background-attachment:local,local,scroll,scroll]"
                      data-slot="spreadsheet-table">
-                    <table class="min-w-full text-xs">
+                    @{
+                        var gridKeys = GridKeys;
+                        var tabStop = gridKeys ? "-1" : null;
+                        var firstRowIndex = Importer.ReviewPage * Importer.ReviewPageSize + 2;
+                    }
+                    @if (gridKeys)
+                    {
+                        <p class="sr-only" id="@_gridKeysId" data-slot="spreadsheet-grid-keys">@T.ReviewGridKeys</p>
+                    }
+                    @* In the grid mode one cell at a time is a stop of the Tab key (the browser side moves it: klyroo-spreadsheet.js, gridNavigation). Rows are numbered
+                       across the pages, so a screen reader says "row 52 of 300" on the second page. *@
+                    <table class="min-w-full text-xs"
+                           role="@(gridKeys ? "grid" : null)"
+                           data-kly-grid="@(gridKeys ? "true" : null)"
+                           aria-label="@(gridKeys ? T.ReviewGrid : null)"
+                           aria-describedby="@(gridKeys ? _gridKeysId : null)"
+                           aria-rowcount="@(gridKeys ? Importer.VisibleReviewRows.Count + 1 : null)"
+                           data-slot="spreadsheet-grid">
                         <thead class="border-b border-(--klyroo-border) bg-(--klyroo-bg-muted) font-semibold text-(--klyroo-text-muted)">
-                            <tr>
-                                <th scope="col" class="w-8 px-2.5 py-2 text-start">
-                                    <input type="checkbox" aria-label="@T.SelectPageRows"
+                            <tr aria-rowindex="@(gridKeys ? 1 : null)">
+                                <th scope="col" class="@GridCellClass w-8 px-2.5 py-2 text-start">
+                                    <input type="checkbox" aria-label="@T.SelectPageRows" tabindex="@tabStop"
                                            checked="@(Importer.ReviewPageRows.Count > 0 && Importer.ReviewPageRows.All(r => Importer.SelectedRowIndexes.Contains(r.Index)))"
                                            data-slot="spreadsheet-select-all"
                                            @onchange="@(e => SelectVisibleRows(e.Value is true))" />
                                 </th>
-                                <th scope="col" class="w-16 px-2.5 py-2 text-start">@T.ColumnRow</th>
-                                <th scope="col" class="w-24 px-2.5 py-2 text-start">@T.ColumnStatus</th>
+                                <th scope="col" class="@GridCellClass w-16 px-2.5 py-2 text-start">@T.ColumnRow</th>
+                                <th scope="col" class="@GridCellClass w-24 px-2.5 py-2 text-start">@T.ColumnStatus</th>
                                 @foreach (var f in Importer.Fields)
                                 {
-                                    <th scope="col" class="px-3 py-2 text-start">@f.Column.EffectiveLabel</th>
+                                    <th scope="col" class="@GridCellClass px-3 py-2 text-start">@f.Column.EffectiveLabel</th>
                                 }
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-(--klyroo-border)">
-                            @foreach (var row in Importer.ReviewPageRows)
+                            @{ ForgetCellTriggersOfOtherRows(); }
+                            @foreach (var (row, position) in Importer.ReviewPageRows.Select((r, i) => (r, i)))
                             {
                                 var isDiscarded = row.DiscardReason is not null;
                                 var isAccepted = Importer.IsRowAccepted(row.Index);
                                 <tr class="@(isDiscarded ? "line-through opacity-60" : "")"
+                                    aria-rowindex="@(gridKeys ? firstRowIndex + position : null)"
                                     data-slot="spreadsheet-row"
                                     data-index="@row.Index"
                                     data-status="@(isAccepted ? "imported" : row.Status.ToString().ToLowerInvariant())">
-                                    <td class="px-2.5 py-1.5">
-                                        <input type="checkbox" aria-label="@T.SelectRow(row.RowNumber)"
+                                    <td class="@GridCellClass px-2.5 py-1.5">
+                                        <input type="checkbox" aria-label="@T.SelectRow(row.RowNumber)" tabindex="@tabStop"
                                                checked="@Importer.SelectedRowIndexes.Contains(row.Index)"
                                                data-slot="spreadsheet-row-select"
                                                disabled="@isAccepted"
                                                @onchange="@(e => Importer.ToggleRowSelection(row.Index, e.Value is true))" />
                                     </td>
-                                    <td class="px-2.5 py-1.5">
-                                        <button type="button"
+                                    <td class="@GridCellClass px-2.5 py-1.5">
+                                        <button type="button" tabindex="@tabStop"
                                                 class="font-mono font-semibold text-(--klyroo-primary-text) hover:underline"
                                                 aria-label="@T.InspectRow(row.RowNumber)"
                                                 data-slot="spreadsheet-inspect-button"
@@ -774,7 +859,7 @@
                                             #@row.RowNumber
                                         </button>
                                     </td>
-                                    <td class="px-2.5 py-1.5">
+                                    <td class="@GridCellClass px-2.5 py-1.5">
                                         <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold @(isAccepted ? "bg-(--klyroo-bg-muted) text-(--klyroo-text-muted)" : row.Status == SpreadsheetRowStatus.Blocking ? "bg-(--klyroo-error)/15 text-(--klyroo-error-text)" : row.Status == SpreadsheetRowStatus.Warning ? "bg-(--klyroo-warning)/15 text-(--klyroo-warning-text)" : "bg-(--klyroo-success)/15 text-(--klyroo-success-text)")"
                                               data-slot="spreadsheet-row-status">
                                             @(isAccepted ? T.StatusImported : T.StatusText(row.Status))
@@ -784,27 +869,26 @@
                                     {
                                         row.Cells.TryGetValue(f.Column.Key, out var cell);
                                         var isEditing = _editingCell == (row.Index, f.Column.Key);
-                                        <td class="px-3 py-1.5" data-slot="spreadsheet-cell" data-field="@f.Column.Key" data-edited="@(cell?.Edited == true ? "true" : null)">
+                                        <td class="@GridCellClass px-3 py-1.5" data-slot="spreadsheet-cell" data-field="@f.Column.Key" data-edited="@(cell?.Edited == true ? "true" : null)">
                                             @if (isEditing)
                                             {
-                                                <input type="text"
-                                                       value="@_editingText"
-                                                       aria-label="@T.EditCell(f.Column.EffectiveLabel)"
-                                                       class="h-7 w-full rounded border border-(--klyroo-primary-text) bg-(--klyroo-bg) px-2 text-xs"
-                                                       data-slot="spreadsheet-cell-editor"
-                                                       @oninput="@(e => _editingText = e.Value?.ToString() ?? "")"
-                                                       @onkeydown="@(e => OnCellEditorKeyDown(e, row.Index, f.Column.Key))"
-                                                       @onblur="@(() => CommitCellEdit(row.Index, f.Column.Key))" />
+                                                @RenderCellEditor(row.Index, f.Column.Key, f.Column.EffectiveLabel)
                                             }
                                             else
                                             {
-                                                <button type="button"
+                                                <button type="button" tabindex="@tabStop"
+                                                        @ref="_cellTriggers[(row.Index, f.Column.Key)]"
                                                         disabled="@(isDiscarded || isAccepted || Importer.SubmitStatus == SpreadsheetSubmitStatus.Running || !f.Column.Editable)"
                                                         class="flex w-full items-center justify-between gap-1 text-start @(cell?.Issue is not null ? "text-(--klyroo-error-text) font-semibold" : "text-(--klyroo-text)")"
                                                         title="@(cell?.Issue is { } cellIssue ? T.ResolveIssue(cellIssue) : null)"
                                                         data-slot="spreadsheet-cell-trigger"
                                                         @onclick="@(() => StartCellEdit(row.Index, f.Column.Key, cell?.Text ?? ""))">
                                                     <span>@(string.IsNullOrEmpty(cell?.DisplayText) ? T.EmptyCell : cell.DisplayText)</span>
+                                                    @* The title is not read by every screen reader, and the color is not seen by everyone: the issue is part of the name. *@
+                                                    @if (cell?.Issue is { } srIssue)
+                                                    {
+                                                        <span class="sr-only" data-slot="spreadsheet-cell-issue">@T.ResolveIssue(srIssue)</span>
+                                                    }
                                                     @if (cell?.Edited == true)
                                                     {
                                                         <span class="text-[10px] text-(--klyroo-primary-text)" title="@T.OriginalValue(cell.OriginalText)">✎</span>
@@ -867,7 +951,7 @@
                                         <button type="button" class="font-medium text-(--klyroo-primary-text) hover:underline"
                                                 data-slot="inspector-revert"
                                                 disabled="@Importer.IsRowAccepted(inspected.Index)"
-                                                @onclick="@(() => Importer.RevertCell(inspected.Index, fieldKey))">@T.Undo</button>
+                                                @onclick="@(() => RevertCell(inspected.Index, fieldKey))">@T.Undo</button>
                                     </div>
                                 }
                             </div>
@@ -901,7 +985,9 @@
         </div>;
 
     private RenderFragment RenderPager() =>
-        @<nav aria-label="@T.Pagination" class="flex flex-wrap items-center justify-between gap-2 border-t border-(--klyroo-border) px-3 py-2 text-xs" data-slot="spreadsheet-pager">
+        @* Named by its text and the title of the wizard, so the pagers of two imports on one page are two landmarks a screen reader tells apart. *@
+        @<nav aria-labelledby="@($"{PagerLabelId} {TitleId}")" class="flex flex-wrap items-center justify-between gap-2 border-t border-(--klyroo-border) px-3 py-2 text-xs" data-slot="spreadsheet-pager">
+            <span id="@PagerLabelId" hidden>@T.Pagination</span>
             @{
                 var total = Importer.VisibleReviewRows.Count;
                 var page = Importer.ReviewPage;
@@ -1050,6 +1136,11 @@
         }
     }
 
+    // In megabytes when the limit is a whole number of them, otherwise in kilobytes: a limit of 500 KB used to read "0 MB".
+    private string FileTooLargeText() => MaxFileSize > 0 && MaxFileSize % (1024 * 1024) == 0
+        ? T.FileTooLarge((int)Math.Min(MaxFileSize / (1024 * 1024), int.MaxValue))
+        : T.FileTooLargeKilobytes((int)Math.Clamp(Math.Round(MaxFileSize / 1024.0), 1, int.MaxValue));
+
     private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
     {
         _fileError = null;
@@ -1060,7 +1151,7 @@
             var file = e.File;
             if (file.Size > MaxFileSize)
             {
-                _fileError = T.FileTooLarge((int)(MaxFileSize / (1024 * 1024)));
+                _fileError = FileTooLargeText();
                 return;
             }
             await using var stream = file.OpenReadStream(MaxFileSize);
@@ -1083,11 +1174,19 @@
         }
     }
 
+    // The downloads use the separator of the schema, so a filled template comes back the way the import reads it. A tab-separated
+    // file is named and typed .tsv: Excel opens a .csv with its own list separator.
+    private char DownloadDelimiter => Importer.Schema.Delimiter ?? ',';
+
+    private SpreadsheetDownload Download(string name, string content) => DownloadDelimiter == '\t'
+        ? new SpreadsheetDownload($"{SpreadsheetDownload.Slug(Importer.Schema.Key)}-{name}.tsv", content, "text/tab-separated-values;charset=utf-8")
+        : new SpreadsheetDownload($"{SpreadsheetDownload.Slug(Importer.Schema.Key)}-{name}.csv", content, SpreadsheetDownload.CsvMimeType);
+
     private Task DownloadTemplateAsync() =>
-        DownloadAsync(new SpreadsheetDownload($"{SpreadsheetDownload.Slug(Importer.Schema.Key)}-template.csv", Importer.ExportTemplateCsv(), SpreadsheetDownload.CsvMimeType));
+        DownloadAsync(Download("template", Importer.ExportTemplateCsv(DownloadDelimiter)));
 
     private Task DownloadInvalidRowsAsync() =>
-        DownloadAsync(new SpreadsheetDownload($"{SpreadsheetDownload.Slug(Importer.Schema.Key)}-invalid-rows.csv", Importer.ExportInvalidRowsCsv(T.ResolveIssue, T.IssuesColumn), SpreadsheetDownload.CsvMimeType));
+        DownloadAsync(Download("invalid-rows", Importer.ExportInvalidRowsCsv(DownloadDelimiter, T.ResolveIssue, T.IssuesColumn)));
 
     // The host's OnDownload takes the file when it is set (MAUI, custom saving); otherwise the browser saves it through a small module.
     private async Task DownloadAsync(SpreadsheetDownload file)
@@ -1100,7 +1199,7 @@
         }
         try
         {
-            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
             await module.InvokeVoidAsync("downloadText", file.FileName, file.Content, file.MimeType);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
@@ -1161,28 +1260,146 @@
     private string IssueFieldLabel(string? field) =>
         field is null ? T.WholeRow : Importer.Fields.FirstOrDefault(f => f.Column.Key == field)?.Column.EffectiveLabel ?? field;
 
+    // A component of its own, so that a keystroke does not render the review table again. It is internal, which Razor markup
+    // cannot name, hence the render tree.
+    private RenderFragment RenderCellEditor(int rowIndex, string fieldKey, string label) => builder =>
+    {
+        builder.OpenComponent<SpreadsheetCellEditor>(0);
+        builder.AddComponentParameter(1, nameof(SpreadsheetCellEditor.Text), _editingText);
+        builder.AddComponentParameter(2, nameof(SpreadsheetCellEditor.Label), T.EditCell(label));
+        builder.AddComponentParameter(3, nameof(SpreadsheetCellEditor.OnCommit),
+            EventCallback.Factory.Create<(string Text, bool Refocus)>(this, r => CommitCellEdit(rowIndex, fieldKey, r.Text, r.Refocus)));
+        builder.AddComponentParameter(4, nameof(SpreadsheetCellEditor.OnCancel), EventCallback.Factory.Create(this, () => CancelCellEdit(rowIndex, fieldKey)));
+        builder.CloseComponent();
+    };
+
+    // The find and replace (FindAndReplace): a button of the toolbar shows a panel of its own, so that typing in it renders the panel, not the table.
+    private bool _replaceOpen;
+    private bool _focusReplaceToggle;
+    private ElementReference _replaceToggle;
+    private readonly string _replaceId = $"kly-ss-replace-{Guid.NewGuid():N}";
+    // What the live region says after a replacement, before the counts, until the panel closes or a cell is edited or undone.
+    private string? _replacedAnnouncement;
+
+    private bool ShowReplace => FindAndReplace && Importer.Fields.Any(f => f.Column.Editable);
+
+    private void ToggleReplace()
+    {
+        _replaceOpen = !_replaceOpen;
+        _replacedAnnouncement = null;
+    }
+
+    private void CloseReplace()
+    {
+        _replaceOpen = false;
+        _replacedAnnouncement = null;
+        _focusReplaceToggle = true;
+    }
+
+    private RenderFragment RenderReplacePanel() => builder =>
+    {
+        builder.OpenComponent<SpreadsheetReplacePanel>(0);
+        builder.AddComponentParameter(1, nameof(SpreadsheetReplacePanel.Importer), Importer);
+        builder.AddComponentParameter(2, nameof(SpreadsheetReplacePanel.Texts), T);
+        builder.AddComponentParameter(3, nameof(SpreadsheetReplacePanel.Id), _replaceId);
+        builder.AddComponentParameter(4, nameof(SpreadsheetReplacePanel.OnReplaced), EventCallback.Factory.Create<int>(this, n => _replacedAnnouncement = T.CellsReplaced(n)));
+        builder.AddComponentParameter(5, nameof(SpreadsheetReplacePanel.OnClose), EventCallback.Factory.Create(this, CloseReplace));
+        builder.CloseComponent();
+    };
+
+    // The undo of the row inspector is an edit of the cell: the live region reads the counts it changes, not the last replacement again.
+    private void RevertCell(int rowIndex, string fieldKey)
+    {
+        _replacedAnnouncement = null;
+        Importer.RevertCell(rowIndex, fieldKey);
+    }
+
     private void StartCellEdit(int rowIndex, string fieldKey, string currentText)
     {
+        _replacedAnnouncement = null;
         _editingCell = (rowIndex, fieldKey);
         _editingText = currentText;
     }
 
-    private void CommitCellEdit(int rowIndex, string fieldKey)
+    // Enter, Tab and blur. The first of them closes the editor: a blur that follows Enter finds it closed.
+    private void CommitCellEdit(int rowIndex, string fieldKey, string text, bool refocus)
     {
         if (_editingCell != (rowIndex, fieldKey)) return;
         _editingCell = null;
-        Importer.EditCell(rowIndex, fieldKey, _editingText);
+        Importer.EditCell(rowIndex, fieldKey, text);
+        // In the grid mode the browser side moves the focus (Enter down, Tab right), so .NET does not put it back on the cell.
+        if (refocus && !GridKeys) _focusCellTrigger = (rowIndex, fieldKey);
     }
 
-    private void OnCellEditorKeyDown(KeyboardEventArgs e, int rowIndex, string fieldKey)
+    private void CancelCellEdit(int rowIndex, string fieldKey)
     {
-        if (e.Key == "Escape")
+        if (_editingCell != (rowIndex, fieldKey)) return;
+        _editingCell = null;
+        if (!GridKeys) _focusCellTrigger = (rowIndex, fieldKey);
+    }
+
+    // The editor replaces the cell's button and takes the focus when it opens (SpreadsheetCellEditor); Enter and Escape give the focus
+    // back to the button, which would otherwise fall to the page. Tab and a blur (a click elsewhere) leave the focus where the user put it.
+    private readonly Dictionary<(int RowIndex, string FieldKey), ElementReference> _cellTriggers = [];
+    private IReadOnlyList<SpreadsheetRow>? _cellTriggerRows;
+
+    // A button records its reference when it is inserted, not when it is kept with other values (the rows have no @key), and the one
+    // that matters, the button of the cell just edited, is inserted again when its editor closes. So when the rows shown change (another
+    // page, a filter, an edit), the references recorded before are dropped: the dictionary holds at most one page, not every button
+    // rendered since the component opened.
+    private void ForgetCellTriggersOfOtherRows()
+    {
+        var rows = Importer.ReviewPageRows;
+        if (ReferenceEquals(rows, _cellTriggerRows)) return;
+        _cellTriggerRows = rows;
+        _cellTriggers.Clear();
+    }
+    private (int RowIndex, string FieldKey)? _focusCellTrigger;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_gridStarted && GridKeys)
         {
-            _editingCell = null;
+            _gridStarted = true;
+            await StartGridNavigationAsync();
         }
-        else if (e.Key is "Enter" or "Tab")
+        if (_focusCellTrigger is { } cell && _editingCell is null)
         {
-            CommitCellEdit(rowIndex, fieldKey);
+            _focusCellTrigger = null;
+            if (_cellTriggers.TryGetValue(cell, out var trigger)) await FocusAsync(trigger);
+        }
+        if (_focusReplaceToggle)
+        {
+            _focusReplaceToggle = false;
+            if (ShowReplace && Importer.CurrentStepKey == "review") await FocusAsync(_replaceToggle);
+        }
+    }
+
+    // The keys of the grid mode are handled in the browser (no round trip per key): the root listens once, whatever review table it holds later.
+    private async Task StartGridNavigationAsync()
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            await module.InvokeVoidAsync("gridNavigation", _root);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            // No browser side (a prerender, a circuit that ended): the table stays usable with the mouse and the Tab key of its cells.
+        }
+    }
+
+    private const string ModulePath = "./_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js";
+
+    private static async Task FocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            // The element left the page, or the circuit is gone: there is nothing left to focus.
         }
     }
 

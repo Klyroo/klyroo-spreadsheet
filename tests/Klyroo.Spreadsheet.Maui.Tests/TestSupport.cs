@@ -67,10 +67,10 @@ internal static class TestSupport
         send.Invoke(tap, send.GetParameters().Select(p => p.ParameterType == typeof(View) ? view : (object?)null).ToArray());
     }
 
-    /// <summary>Runs a test body with other texts, and puts the English ones back.</summary>
+    /// <summary>Runs a test body with other texts, and puts back the ones before (none set: the set of the UI culture).</summary>
     public static void WithTexts(SpreadsheetTexts texts, Action body)
     {
-        var previous = SpreadsheetTexts.Current;
+        var previous = SpreadsheetTexts.Pinned;
         SpreadsheetTexts.Current = texts;
         try
         {
@@ -78,8 +78,32 @@ internal static class TestSupport
         }
         finally
         {
-            SpreadsheetTexts.Current = previous;
+            SpreadsheetTexts.Pinned = previous;
         }
+    }
+
+    /// <summary>Runs a test body with another UI culture, and puts the one before back.</summary>
+    public static void WithUiCulture(string name, Action body)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo(name);
+        try
+        {
+            body();
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>The tests read the English texts: the wizard follows the UI culture, which is the one of the machine that runs them.</summary>
+    public static void UseInvariantCulture()
+    {
+        System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
     }
 
     private sealed class InlineDispatcherProvider : IDispatcherProvider

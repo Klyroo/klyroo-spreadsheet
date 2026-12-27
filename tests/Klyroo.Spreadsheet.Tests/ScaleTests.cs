@@ -54,7 +54,8 @@ public sealed class ScaleTests : BunitContext
 
         Assert.Equal(Rows, importer.AllRows.Count);
         Assert.Equal(Rows, importer.ImportableRows.Count);
-        Assert.True(load < TimeSpan.FromSeconds(30), $"Loading {Rows} rows took {load}");
+        // Loose bounds for a hung import; the growth tests are the ones that catch a quadratic step.
+        Assert.True(load < TimeBudget.Of(TimeSpan.FromSeconds(120)), $"Loading {Rows} rows took {load}");
 
         // 200 edits that break and fix rows, read the lists the way a render does after each of them.
         watch.Restart();
@@ -68,7 +69,7 @@ public sealed class ScaleTests : BunitContext
             Assert.Equal(Rows, importer.ImportableRows.Count);
         }
         var edits = watch.Elapsed;
-        Assert.True(edits < TimeSpan.FromSeconds(30), $"200 edits of a {Rows}-row file took {edits}");
+        Assert.True(edits < TimeBudget.Of(TimeSpan.FromSeconds(60)), $"200 edits of a {Rows}-row file took {edits}");
 
         // An edit that makes two keys equal flags both rows, and fixing it clears both, without reading the file again.
         importer.EditCell(10, "Code", importer.Value(11).Code!.ToString()!);
@@ -76,6 +77,29 @@ public sealed class ScaleTests : BunitContext
         Assert.All(importer.InvalidRows, r => Assert.Contains(r.Issues, i => i.Code == "row.duplicate"));
         importer.RevertCell(10, "Code");
         Assert.Empty(importer.InvalidRows);
+    }
+
+    [Fact]
+    public void An_edit_of_a_file_four_times_larger_costs_at_most_about_four_times_as_much()
+    {
+        var growth = TimeBudget.Growth(rows =>
+        {
+            var importer = new SpreadsheetImporter<ImportRow>(BulkSchema());
+            importer.LoadText(BulkCsv(rows), "bulk.csv");
+            return () =>
+            {
+                for (var i = 0; i < 20; i++)
+                {
+                    importer.EditCell(i, "Email", "not-an-email");
+                    _ = importer.ImportableRows.Count;
+                    _ = importer.ReviewPageRows;
+                    importer.EditCell(i, "Email", $"fixed{i}@klyroo.dev");
+                    _ = importer.ImportableRows.Count;
+                }
+            };
+        }, 2_500);
+
+        Assert.True(growth < TimeBudget.MaxLinearGrowth, $"Edits of a 10,000-row file took {growth:F1} times as long as of a 2,500-row file");
     }
 
     [Fact]

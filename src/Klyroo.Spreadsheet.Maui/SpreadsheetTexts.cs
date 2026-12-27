@@ -4,29 +4,37 @@ namespace Klyroo.Spreadsheet.Maui;
 
 /// <summary>
 /// The built-in texts of <see cref="KlySpreadsheetImport"/>: button labels, accessible names, empty states, counters, the messages of the issues the
-/// importer raises, and what the screen reader announces. The wizard reads <see cref="Current"/> when it draws, so set it once at startup
-/// (the way <see cref="Klyroo.UI.Maui.KlyTheme.Register"/> is used) to translate it. The Blazor package ships a set per locale; this one holds the English texts.
+/// importer raises, and what the screen reader announces. The wizard reads <see cref="Current"/> when it draws: the set of the UI culture of the app among
+/// <see cref="SpreadsheetLocales"/> (the 12 locales of the Blazor package) until you set it. Set it once at startup (the way <see cref="Klyroo.UI.Maui.KlyTheme.Register"/>
+/// is used) to change a text or to pin a language. A new instance holds the English texts.
 /// </summary>
 /// <remarks>
 /// A text that contains a number or a name is a function, so a language can choose its own plural forms and word order.
-/// Build a variant with a <c>with</c> expression: <c>SpreadsheetTexts.Current = SpreadsheetTexts.Current with { Back = "Retour" };</c>.
+/// Build a variant with a <c>with</c> expression: <c>SpreadsheetTexts.Current = SpreadsheetLocales.Fr with { Back = "Revenir" };</c>.
 /// Text you pass to the wizard (<c>Title</c>, column labels and descriptions, your own rule messages) is never translated, and neither are the messages of the files the
 /// reader refuses (<see cref="System.IO.InvalidDataException"/>), which are English.
 /// </remarks>
 public sealed record SpreadsheetTexts
 {
-    private static SpreadsheetTexts _current = new();
+    private static SpreadsheetTexts? _current;
 
     /// <summary>Creates the texts with their English defaults.</summary>
     public SpreadsheetTexts()
     {
     }
 
-    /// <summary>The texts the wizard uses. Replace it at startup to translate the wizard.</summary>
+    /// <summary>The texts the wizard uses: the set of <see cref="CultureInfo.CurrentUICulture"/> (<see cref="SpreadsheetLocales.Resolve"/>) until you set it. Set it at startup to change a text or to pin a language.</summary>
     public static SpreadsheetTexts Current
     {
-        get => _current;
+        get => _current ?? SpreadsheetLocales.Resolve();
         set => _current = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    // The texts the app set, null while the wizard follows the UI culture: the tests put it back the way they found it.
+    internal static SpreadsheetTexts? Pinned
+    {
+        get => _current;
+        set => _current = value;
     }
 
     // Wizard
@@ -101,6 +109,9 @@ public sealed record SpreadsheetTexts
     /// <summary>The error for a file over <c>MaxFileSize</c>, given the limit in megabytes (<c>"The file is larger than 10 MB."</c>).</summary>
     public Func<int, string> FileTooLarge { get; init; } = n => $"The file is larger than {n} MB.";
 
+    /// <summary>The error for a file over <c>MaxFileSize</c> when the limit is not a whole number of megabytes, given the limit in kilobytes (<c>"The file is larger than 500 KB."</c>).</summary>
+    public Func<int, string> FileTooLargeKilobytes { get; init; } = n => $"The file is larger than {Grouped(n)} KB.";
+
     /// <summary>The heading of the paste area (<c>"Or paste rows copied from a spreadsheet"</c>).</summary>
     public string PasteSummary { get; init; } = "Or paste rows copied from a spreadsheet";
 
@@ -139,6 +150,9 @@ public sealed record SpreadsheetTexts
 
     /// <summary>The note shown when rows are past the row limit, given the limit and the number of rows left out (<c>"Only the first 10,000 rows are imported. Rows left out because of the limit: 2,345."</c>).</summary>
     public Func<int, int, string> RowLimitNotice { get; init; } = (limit, left) => $"Only the first {Grouped(limit)} rows are imported. Rows left out because of the limit: {Grouped(left)}.";
+
+    /// <summary>The note shown when rows of a text file had more cells than the column limit and only the first ones were read, given the limit (<c>"Only the first 16,384 columns of the file are read."</c>).</summary>
+    public Func<int, string> ColumnLimitNotice { get; init; } = limit => $"Only the first {Grouped(limit)} columns of the file are read.";
 
     /// <summary>The note shown when a rule was stopped because its matches kept timing out, given the column label and the rule code (<c>"The \"pattern\" check of Code was stopped after repeated timeouts. Its remaining values were not checked."</c>).</summary>
     public Func<string, string, string> RuleDisabledNotice { get; init; } = (column, rule) => $"The \"{rule}\" check of {column} was stopped after repeated timeouts. Its remaining values were not checked.";
@@ -214,6 +228,12 @@ public sealed record SpreadsheetTexts
 
     /// <summary>The tab of the rows left out, given their count (<c>"Left out (0)"</c>).</summary>
     public Func<int, string> TabDiscarded { get; init; } = n => $"Left out ({Grouped(n)})";
+
+    /// <summary>The accessible name of the group of chips that filter the review rows: all, to import, with errors, left out (<c>"Rows to show"</c>).</summary>
+    public string ReviewFilters { get; init; } = "Rows to show";
+
+    /// <summary>The hint a screen reader says on the filter chip in use (<c>"Selected"</c>).</summary>
+    public string Selected { get; init; } = "Selected";
 
     /// <summary>The accessible name of the severity filter (<c>"Severity"</c>).</summary>
     public string Severity { get; init; } = "Severity";

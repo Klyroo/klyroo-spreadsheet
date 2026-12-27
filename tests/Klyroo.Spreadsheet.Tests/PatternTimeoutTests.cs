@@ -22,7 +22,7 @@ public sealed class PatternTimeoutTests
 
         importer.LoadText($"code\nok\n{Hostile}\naaa", "codes.csv");
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Import took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeBudget.Of(TimeSpan.FromSeconds(10)), $"Import took {watch.Elapsed}");
         var hostile = importer.AllRows[1];
         var issue = Assert.Single(hostile.Issues);
         Assert.Equal("pattern", issue.Code);

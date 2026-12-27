@@ -97,8 +97,11 @@ public sealed record SpreadsheetTexts
     /// <summary>The row limit shown under the drop zone, given the limit (<c>"up to 10,000 rows"</c>).</summary>
     public Func<int, string> UpToRows { get; init; } = n => $"up to {SpreadsheetLocales.Grouped(n, ",")} rows";
 
-    /// <summary>The error for a file over <c>MaxFileSize</c>, given the limit in megabytes (<c>"The file is larger than 10 MB."</c>).</summary>
+    /// <summary>The error for a file over <c>MaxFileSize</c>, given the limit in megabytes, when it is a whole number of them (<c>"The file is larger than 10 MB."</c>).</summary>
     public Func<int, string> FileTooLarge { get; init; } = n => $"The file is larger than {n} MB.";
+
+    /// <summary>The error for a file over <c>MaxFileSize</c>, given the limit in kilobytes, when it is not a whole number of megabytes (<c>"The file is larger than 500 KB."</c>).</summary>
+    public Func<int, string> FileTooLargeKilobytes { get; init; } = n => $"The file is larger than {SpreadsheetLocales.Grouped(n, ",")} KB.";
 
     /// <summary>The heading of the paste area (<c>"Or paste rows copied from a spreadsheet"</c>).</summary>
     public string PasteSummary { get; init; } = "Or paste rows copied from a spreadsheet";
@@ -138,6 +141,9 @@ public sealed record SpreadsheetTexts
 
     /// <summary>The note shown when rows are past the row limit, given the limit and the number of rows left out (<c>"Only the first 10,000 rows are imported. Rows left out because of the limit: 2,345."</c>).</summary>
     public Func<int, int, string> RowLimitNotice { get; init; } = (limit, left) => $"Only the first {SpreadsheetLocales.Grouped(limit, ",")} rows are imported. Rows left out because of the limit: {SpreadsheetLocales.Grouped(left, ",")}.";
+
+    /// <summary>The note shown when rows of a text file had more cells than the column limit and only the first ones were read, given the limit (<c>"Only the first 16,384 columns of the file are read."</c>).</summary>
+    public Func<int, string> ColumnLimitNotice { get; init; } = limit => $"Only the first {SpreadsheetLocales.Grouped(limit, ",")} columns of the file are read.";
 
     /// <summary>The note shown when a rule was stopped because its matches kept timing out, given the column label and the rule code (<c>"The \"pattern\" check of Code was stopped after repeated timeouts. Its remaining values were not checked."</c>).</summary>
     public Func<string, string, string> RuleDisabledNotice { get; init; } = (column, rule) => $"The \"{rule}\" check of {column} was stopped after repeated timeouts. Its remaining values were not checked.";
@@ -214,6 +220,15 @@ public sealed record SpreadsheetTexts
     /// <summary>The tab of the rows left out, given their count (<c>"Left out (0)"</c>).</summary>
     public Func<int, string> TabDiscarded { get; init; } = n => $"Left out ({SpreadsheetLocales.Grouped(n, ",")})";
 
+    /// <summary>The accessible name of the group of buttons that filter the review rows: all, to import, with errors, left out (<c>"Rows to show"</c>).</summary>
+    public string ReviewFilters { get; init; } = "Rows to show";
+
+    /// <summary>The accessible name of the review table in the grid keyboard mode (<see cref="KlySpreadsheetImport.KeyboardNavigation"/>) (<c>"Rows of the file"</c>).</summary>
+    public string ReviewGrid { get; init; } = "Rows of the file";
+
+    /// <summary>The description of the review table in the grid keyboard mode, read by screen readers when the focus enters it: the keys that move and edit (<c>"Arrow keys move between cells. Enter or F2 edits a cell, and typing replaces its value. Page Up and Page Down change the page."</c>).</summary>
+    public string ReviewGridKeys { get; init; } = "Arrow keys move between cells. Enter or F2 edits a cell, and typing replaces its value. Page Up and Page Down change the page.";
+
     /// <summary>The accessible name of the severity filter (<c>"Severity"</c>).</summary>
     public string Severity { get; init; } = "Severity";
 
@@ -237,6 +252,49 @@ public sealed record SpreadsheetTexts
 
     /// <summary>The placeholder of the search box (<c>"Search rows…"</c>).</summary>
     public string SearchPlaceholder { get; init; } = "Search rows…";
+
+    /// <summary>The button that shows and hides the find and replace of the review, when <see cref="KlySpreadsheetImport.FindAndReplace"/> is set (<c>"Find and replace"</c>).</summary>
+    public string FindAndReplace { get; init; } = "Find and replace";
+
+    /// <summary>The heading and accessible name of the find and replace panel (<c>"Replace a value in a column"</c>).</summary>
+    public string ReplaceTitle { get; init; } = "Replace a value in a column";
+
+    /// <summary>The label of the column list of the find and replace (<c>"Column"</c>).</summary>
+    public string ReplaceColumn { get; init; } = "Column";
+
+    /// <summary>The label of the text to find (<c>"Find"</c>).</summary>
+    public string ReplaceFind { get; init; } = "Find";
+
+    /// <summary>The label of the replacement text (<c>"Replace with"</c>).</summary>
+    public string ReplaceWith { get; init; } = "Replace with";
+
+    /// <summary>The label of the check box that matches the whole cell instead of a part of it (<c>"Match the whole cell"</c>).</summary>
+    public string ReplaceWholeCell { get; init; } = "Match the whole cell";
+
+    /// <summary>The preview of the find and replace: how many cells would change, given that number (<c>"3 cells to change"</c>, <c>"No cell to change"</c>).</summary>
+    public Func<int, string> ReplaceMatches { get; init; } = n => n switch
+    {
+        0 => "No cell to change",
+        1 => "1 cell to change",
+        _ => $"{SpreadsheetLocales.Grouped(n, ",")} cells to change",
+    };
+
+    /// <summary>The button that replaces the value in every matching cell of the column (<c>"Replace all"</c>).</summary>
+    public string ReplaceAll { get; init; } = "Replace all";
+
+    /// <summary>What the panel shows and the live region announces after a replacement, given the number of cells changed (<c>"3 cells replaced"</c>).</summary>
+    public Func<int, string> CellsReplaced { get; init; } = n => n switch
+    {
+        0 => "No cell replaced",
+        1 => "1 cell replaced",
+        _ => $"{SpreadsheetLocales.Grouped(n, ",")} cells replaced",
+    };
+
+    /// <summary>The note under the find and replace: letter case and undo (<c>"Letter case is ignored. Each changed cell can be undone in the row inspector."</c>).</summary>
+    public string ReplaceHint { get; init; } = "Letter case is ignored. Each changed cell can be undone in the row inspector.";
+
+    /// <summary>The button that closes the find and replace (<c>"Close"</c>).</summary>
+    public string CloseReplace { get; init; } = "Close";
 
     /// <summary>The size of the selection, given the number of rows (<c>"3 selected"</c>).</summary>
     public Func<int, string> SelectedCount { get; init; } = n => $"{SpreadsheetLocales.Grouped(n, ",")} selected";
@@ -306,7 +364,7 @@ public sealed record SpreadsheetTexts
 
 
     // Pager
-    /// <summary>The accessible name of the pager (<c>"Pagination"</c>).</summary>
+    /// <summary>The name of the pager of the review (<c>"Pagination"</c>), which the title of the wizard follows in its accessible name (<c>"Pagination Import people"</c>).</summary>
     public string Pagination { get; init; } = "Pagination";
 
     /// <summary>The accessible name of the first page button (<c>"First page"</c>).</summary>

@@ -12,7 +12,7 @@ You do not need to write C# to make a difference here, and none of these needs p
 | Review a translation | `src/Klyroo.Spreadsheet/Localization` | Only `en` and `fr` are listed in `SpreadsheetLocales.ReviewedCodes`; the ten other files are drafts. A native speaker's review of one file, with its code added to that list, is a complete pull request. |
 | Improve the docs | `README.md` and `docs/` | Every page of [spreadsheet.klyroo.xyz](https://spreadsheet.klyroo.xyz/) links to its source with "Edit this page". A clearer sentence, a missing step or a fixed example all count. |
 | Add a test | `tests/Klyroo.Spreadsheet.Tests` (xUnit and bUnit) | A test that pins down a behavior the docs promise but no test checks is always welcome. |
-| Bring the native MAUI wizard closer to Blazor | `src/Klyroo.Spreadsheet.Maui` | Its [README](src/Klyroo.Spreadsheet.Maui/README.md) lists what differs from `KlySpreadsheetImport` (the locale sets, Escape in the cell editor). Each item is a good issue to open, then fix. |
+| Bring the native MAUI wizard closer to Blazor | `src/Klyroo.Spreadsheet.Maui` | Its [README](src/Klyroo.Spreadsheet.Maui/README.md) lists what differs from `KlySpreadsheetImport` (the keyboard grid of the review, Escape in the cell editor). Each item is a good issue to open, then fix. |
 | Help someone else | [Discussions](https://github.com/Klyroo/klyroo-spreadsheet/discussions) and open issues | Reproducing a reported bug with a small file, or answering a question you know the answer to, saves a maintainer time. |
 
 For anything larger than a bug fix (a new column kind, a new parameter, a change of behavior), open an issue or a discussion first so the design is agreed before you write code. That conversation avoids a pull request that cannot be merged as written.
@@ -39,6 +39,8 @@ For anything larger than a bug fix (a new column kind, a new parameter, a change
    dotnet build Klyroo.Spreadsheet.slnx -c Release
    dotnet test Klyroo.Spreadsheet.slnx -c Release --no-build
    ```
+
+   The browser script of the wizard (`src/Klyroo.Spreadsheet/wwwroot/klyroo-spreadsheet.js`: downloads, the keys of the grid mode) has its own tests, which need Node.js 20 or later and nothing to install: `node --test tests/js/*.test.mjs`.
 
 4. **Branch, change, test.** Name the branch after the change (`fix/header-detection-blank-row`, `docs/paste-example`), make the change with a test, and run the tests again.
 
@@ -83,6 +85,8 @@ dotnet build Klyroo.Spreadsheet.slnx -c Release
 dotnet test Klyroo.Spreadsheet.slnx -c Release --no-build
 dotnet format Klyroo.Spreadsheet.slnx --include src/ tests/   # fix formatting of the files you touched
 ```
+
+The tests that time the importer compare the same work at two sizes on the same machine (four times the rows must not cost much more than four times the time), so they catch a step that became quadratic without failing on a slow machine. Their few absolute bounds are loose; on a busy shared agent, set `KLYROO_TEST_TIME_SCALE` (for instance `4`) to multiply them and the wait of the component tests.
 
 The build treats warnings as errors and nullable reference types are enabled everywhere: fix a warning instead of suppressing it, and justify any `#pragma` or `[SuppressMessage]` in the code.
 

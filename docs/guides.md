@@ -14,6 +14,8 @@ Each guide solves one task and assumes you read [Getting started](getting-starte
 - [Read an Excel file](#read-an-excel-file)
 - [Let users paste rows in Blazor](#let-users-paste-rows-in-blazor)
 - [Import large files](#import-large-files)
+- [Edit the review with the keyboard](#edit-the-review-with-the-keyboard)
+- [Replace a value in a whole column](#replace-a-value-in-a-whole-column)
 - [Export a template and the invalid rows](#export-a-template-and-the-invalid-rows)
 - [Test an import](#test-an-import)
 
@@ -485,13 +487,25 @@ await importer.LoadFileAsync(stream, "prices.xlsx");
 
 Every worksheet becomes a sheet, and the importer picks the one whose header row matches the most columns; the component offers a sheet selector when there are several. Shared and inline strings are read as text, booleans as `TRUE` or `FALSE`, and cells formatted as dates as `yyyy-MM-dd` (with the time when there is one), which the default date formats of a `Date` column read. Numbers keep the invariant form `1234.5`, and a `Number` column reads that form whatever its `DecimalSeparator`. Formulas are not evaluated: the reader uses the value Excel saved with the file. Legacy `.xls` workbooks (Excel 97 to 2003, BIFF8) are read the same way, by `SpreadsheetXlsReader`, with the same value conventions; error cells give their text (`#DIV/0!`), and hidden sheets are read like the visible ones. The reader also uses no dependency and no reflection, and it treats the file as untrusted: a damaged or hostile file throws an `InvalidDataException` instead of looping or allocating without bound. Both readers refuse a workbook of more than 2,000,000 cells, counting the empty cells left of each value, or of more than 32 million characters of text. Password-protected workbooks and the Excel 5.0/95 format (BIFF5) are refused with an `InvalidDataException` that tells users to save as `.xlsx` or `.csv`. `LoadFileAsync` chooses by content as well as by extension: a file that starts with the OLE2 signature is read as `.xls` whatever its name, a zip archive named `.xls` is read as `.xlsx`, and a text export named `.xls` (tab-separated or CSV text, which many applications produce under that name) is read like a `.csv` file. An HTML or XML export named `.xls` (a web page table, the Excel 2003 XML format) is refused, since its rows are markup.
 
+Excel stores numbers as binary doubles, and the readers give every digit of the value it saved: a price computed by a formula (`=A2*1.2`) can arrive as `14.399999999999999`, and `=0.1+0.2` as `0.30000000000000004`, where Excel shows 14.4 and 0.3. A `decimal` column then holds those digits, and a rule such as "at most two decimals" refuses the cell. To read numbers the way Excel shows them, set the schema's `NumberPrecision`:
+
+```csharp
+var schema = SpreadsheetSchema.For<PriceRow>(s =>
+{
+    s.NumberPrecision = SpreadsheetNumberPrecision.Excel;
+    s.Column(r => r.Price);
+});
+```
+
+`Excel` rounds the numbers that are not whole to 15 significant digits, the precision Excel shows and calculates with. Whole numbers keep every digit (a 16-digit identifier is not rounded), and dates, text and delimited files are not changed. The default, `Exact`, keeps every digit, so a value that needs 16 or 17 digits is not altered behind your back. Headless readers take the same choice: `SpreadsheetXlsxReader.Read(stream, name, SpreadsheetNumberPrecision.Excel)` and `SpreadsheetXlsReader.Read(...)`.
+
 For another format, build a `SpreadsheetWorkbook` yourself and call `LoadWorkbook`. `RowNumbers` holds the row number of each entry of `Rows` in the original sheet, which is what the review shows to users and what `ForcedHeaderRow` refers to.
 
 ## Let users paste rows in Blazor
 
 Goal: accept rows copied from Excel or Google Sheets instead of a file.
 
-`Paste` is `LoadText` with a default name of `clipboard.tsv`. Cells copied from a spreadsheet arrive tab-separated, which the separator detection recognizes. With `Wizard="false"` the component renders only the current step, with no step bar and no buttons, so your page decides when to move on:
+`Paste` is `LoadText` with a default name of `clipboard.tsv`. Cells copied from a spreadsheet arrive tab-separated, which the separator detection recognizes, so `Paste` always detects the separator, even when the schema sets `Delimiter`. With `Wizard="false"` the component renders only the current step, with no step bar and no buttons, so your page decides when to move on:
 
 ```razor
 @using Klyroo.Spreadsheet
@@ -544,6 +558,62 @@ Cap the import with `SpreadsheetSchema.MaxRows`, or with the `MaxRows` parameter
 ```
 
 Headless, set `importer.DefaultMaxRows` for the same effect, and read `EffectiveMaxRows` and `LimitedRowCount` to tell your own users.
+
+## Edit the review with the keyboard
+
+Goal: let users move through the review table and fix cells the way they do in a spreadsheet, without a Tab stop per cell.
+
+By default every check box and cell of the review table is a stop of the Tab key: a page of 50 rows and four columns is 300 stops. Set `KeyboardNavigation` to `Grid` and the table becomes an ARIA grid with one cell in the Tab order (a roving tabindex), like `KeyboardNavigation="Grid"` on the table of Klyroo.Table:
+
+```razor
+<KlySpreadsheetImport Importer="_importer" KeyboardNavigation="SpreadsheetKeyboardNavigation.Grid" />
+```
+
+| Key | In the grid |
+| :--- | :--- |
+| Arrows | Move to the next cell (right to left pages swap Left and Right). |
+| Home, End | First and last cell of the row; with Ctrl, of the first and last row of the page. |
+| PageUp, PageDown | A screen of rows up or down; from the first or last row of the page, the previous or next page, at the same column. |
+| Enter, F2 | Edit the cell, with its value and the caret at its end. Enter on the row number opens the row inspector, as a click does. |
+| A character | Edit the cell, starting with that character (the value is replaced, as in Excel). Backspace starts with an empty value. |
+| Space | Tick the check box of the row, or edit the cell with its value. |
+| Enter in the editor | Commit and move down (Shift+Enter: up). |
+| Tab in the editor | Commit and move right (Shift+Tab: left). |
+| Escape in the editor | Cancel and stay on the cell. |
+
+The focus goes to the control of a cell (its check box, the button of its row number or of its value), or to the cell itself when it has none or the row is left out. It stays on the grid when a render takes it away: after a commit that moves the row out of the current filter (a row fixed under "With errors"), the focus stays at its place, on the row that took it; after a row is left out, it goes to the nearest cell. The keys are handled in the browser, with no round trip per key, and the characters typed before the editor appears (a round trip on Blazor Server) are kept. Controls outside the table (filters, pager, selection bar) keep their own keys. The table is named by `SpreadsheetTexts.ReviewGrid` and described by `ReviewGridKeys`, which screen readers read when the focus enters it, and its rows carry `aria-rowindex` across pages ("row 52 of 300").
+
+The keys of a composition belong to the input method. In the editor, the Enter that confirms a conversion of an input method editor (Chinese, Japanese, Korean) and the Escape that cancels it neither commit nor cancel the cell: the next Enter commits. This holds without the grid mode too, except in Safari, which reports that Enter as a plain one to .NET; the grid mode tells it apart in the browser. A dead key (`^` then `e` on a French keyboard) types nothing by itself, and the letter it makes (`ê`) starts editing like any character. On a cell, a key the input method takes neither moves nor starts editing, because a cell is not a text field the input method can write into: press Enter or F2 first, then type.
+
+The mode is off by default, so the Tab order of existing apps does not change, and it is interactive only: a static or prerendered table stays a plain table.
+
+## Replace a value in a whole column
+
+Goal: fix the same mistake in every row at once (`n/a` in a number column, a misspelt city, an abbreviation, empty cells that need a value) instead of editing each cell.
+
+`ReplaceInColumn` changes every cell of a column that matches, as if the user had edited each one with `EditCell`, and returns how many changed:
+
+```csharp
+importer.ReplaceInColumn("Age", "n/a", "");                                       // the whole cell, case ignored: "N/A" too, not "N/A yet"
+importer.ReplaceInColumn("Country", "", "France");                               // an empty value finds the empty cells
+importer.ReplaceInColumn("City", "St.", "Saint", SpreadsheetReplaceMatch.Part);  // every occurrence inside a cell
+```
+
+To show the count before the user confirms, `CountReplaceInColumn` takes the same arguments and returns how many cells would change, without changing anything or raising `Changed`:
+
+```csharp
+var count = importer.CountReplaceInColumn("Age", "n/a", "");   // 0: the button that applies it has nothing to do
+```
+
+The changed rows are checked again at once and raise one `Changed` event, so a column fixed this way can turn a page of invalid rows importable, and a replaced unknown choice answers its value question. Each changed cell is an edit: `SpreadsheetCellView.Edited` is `true` and `RevertCell` brings back the text of the file, cell by cell. The text matched is the one the editor shows (an earlier edit, else the file text), not the label of an option. Rows left out change too, so a row brought back reads like the others; rows the server accepted, and every row while a submit runs, do not. Like `EditCell`, the method does not check `Editable`: offer it on the columns your UI lets users edit.
+
+In the Blazor wizard, set `FindAndReplace` to give users the same thing without code:
+
+```razor
+<KlySpreadsheetImport Importer="_importer" FindAndReplace="true" />
+```
+
+The review toolbar then has a Find and replace button (`data-slot="spreadsheet-replace-toggle"`, with `aria-expanded`) that shows a panel (`spreadsheet-replace`, a group named by its heading) under the toolbar: the column, among those whose `Editable` is `true`, the text to find, the text to put instead, and Match the whole cell, checked by default (unchecked, every occurrence inside the cell is replaced). The panel counts the cells that would change as the user types (`CountReplaceInColumn`), and Replace all, or Enter in a text box, applies it. The live region announces how many cells changed, before the counts of the review, and the panel shows it in place of the count. Escape or Close hides the panel and gives the focus back to the button. Each changed cell is marked as edited, and Undo of the row inspector brings back its file text. The panel is a component of its own, so typing in it does not render the review table. Its texts are `SpreadsheetTexts.FindAndReplace`, `ReplaceTitle`, `ReplaceColumn`, `ReplaceFind`, `ReplaceWith`, `ReplaceWholeCell`, `ReplaceMatches`, `ReplaceAll`, `CellsReplaced`, `ReplaceHint` and `CloseReplace`. The button is off by default and Blazor-only: the review of Klyroo.Spreadsheet.Maui has no column menu to host it, so call `ReplaceInColumn` from your own control there (and in Blazor, from a control of your own beside `KlySpreadsheetImport`, which draws the change since it listens to `Changed`).
 
 ## Export a template and the invalid rows
 

@@ -209,9 +209,13 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
         return box;
     }
 
-    /// <summary>The notes under the file card: the row limit, the rules that were stopped, and the saved mapping.</summary>
+    /// <summary>The notes under the file card: the columns left out, the row limit, the rules that were stopped, and the saved mapping.</summary>
     internal static IEnumerable<View> Notices(SpreadsheetImporter importer, SpreadsheetTexts texts)
     {
+        if (importer.CurrentSheet is { ColumnsLeftOut: true })
+        {
+            yield return SheetUi.Notice(texts.ColumnLimitNotice(SpreadsheetSheet.MaxColumns), KlyColor.Warning);
+        }
         if (importer.LimitedRowCount > 0 && importer.EffectiveMaxRows is { } limit)
         {
             yield return SheetUi.Notice(texts.RowLimitNotice(limit, importer.LimitedRowCount), KlyColor.Warning);

@@ -223,7 +223,17 @@ public sealed record SpreadsheetRejectedRow(int RowIndex, string Message, string
 public sealed record SpreadsheetSheet(
     string Name,
     IReadOnlyList<IReadOnlyList<string>> Rows,
-    IReadOnlyList<int> RowNumbers);
+    IReadOnlyList<int> RowNumbers)
+{
+    /// <summary>The most columns a sheet read from a file keeps, 16,384 like Excel (column XFD).</summary>
+    public const int MaxColumns = 16_384;
+
+    /// <summary>
+    /// <see langword="true"/> when a row of the file had more than <see cref="MaxColumns"/> cells and <see cref="SpreadsheetImporter.ParseDelimitedSheet(string?, string)"/>
+    /// kept only the first <see cref="MaxColumns"/>. The readers of <c>.xlsx</c> and <c>.xls</c> files never set it: such a workbook cannot have more columns.
+    /// </summary>
+    public bool ColumnsLeftOut { get; init; }
+}
 
 /// <summary>A parsed file made of one or more sheets. Build one yourself to import a format the library does not parse, then pass it to <see cref="SpreadsheetImporter.LoadWorkbook"/>.</summary>
 /// <param name="Name">The file name, shown by the component.</param>
@@ -558,31 +568,37 @@ public abstract partial class SpreadsheetImporter
     public string CurrentStepKey { get; private set; } = "file";
 
     /// <summary>Parses delimited text as a one-sheet workbook and loads it, replacing any previous file and discarding the user's corrections.</summary>
-    /// <param name="text">The file content. The separator (tab, semicolon or comma) is detected from the first row, quoted fields and a leading byte order mark are handled, and blank rows are skipped.</param>
+    /// <param name="text">The file content. The separator is <see cref="SpreadsheetSchema.Delimiter"/>, or when it is not set is detected from the first row (tab, semicolon or comma); quoted fields and a leading byte order mark are handled, and blank rows are skipped.</param>
     /// <param name="fileName">The name to show. Its extension is not used to choose a parser.</param>
-    public void LoadText(string text, string fileName = "import.csv")
-    {
-        var sheetName = Path.GetFileNameWithoutExtension(fileName);
-        if (string.IsNullOrWhiteSpace(sheetName)) sheetName = "Sheet 1";
-        var sheet = ParseDelimitedSheet(text, sheetName);
-        LoadWorkbook(new SpreadsheetWorkbook(fileName, [sheet]));
-    }
+    public void LoadText(string text, string fileName = "import.csv") =>
+        LoadDelimited(text, fileName, Schema.Delimiter);
 
-    /// <summary>Loads text pasted from a spreadsheet. It behaves exactly like <see cref="LoadText"/> with a different default name.</summary>
+    /// <summary>Loads text pasted from a spreadsheet. It behaves like <see cref="LoadText"/> with a different default name, except that the separator is always detected: spreadsheets copy cells with tabs, whatever <see cref="SpreadsheetSchema.Delimiter"/> says.</summary>
     /// <param name="text">The pasted content.</param>
     /// <param name="fileName">The name to show.</param>
     public void Paste(string text, string fileName = "clipboard.tsv") =>
-        LoadText(text, fileName);
+        LoadDelimited(text, fileName, null);
+
+    private void LoadDelimited(string text, string fileName, char? delimiter)
+    {
+        var sheetName = Path.GetFileNameWithoutExtension(fileName);
+        if (string.IsNullOrWhiteSpace(sheetName)) sheetName = "Sheet 1";
+        var sheet = ParseDelimited(text, sheetName, delimiter);
+        LoadWorkbook(new SpreadsheetWorkbook(fileName, [sheet]));
+    }
 
     /// <summary>
     /// Reads a file and loads it: an <c>.xlsx</c> workbook through <see cref="SpreadsheetXlsxReader"/>, a legacy <c>.xls</c>
-    /// workbook through <see cref="SpreadsheetXlsReader"/>, anything else as delimited text decoded as UTF-8 (with or without
-    /// a byte order mark), or as Latin-1 when the bytes are not valid UTF-8. The content decides for the legacy format: a
+    /// workbook through <see cref="SpreadsheetXlsReader"/>, anything else as delimited text decoded with <see cref="SpreadsheetSchema.Encoding"/> when it is set, otherwise as UTF-16 when it starts with
+    /// a UTF-16 byte order mark, as UTF-8 (with or without a byte order mark), or as Windows-1252 (the ANSI code page of Excel's
+    /// CSV files in Western Europe and the Americas, Latin-1 with the euro sign and typographic punctuation) when the bytes are not
+    /// valid UTF-8. The content decides for the legacy format: a
     /// file that starts with the OLE2 signature is read as <c>.xls</c> whatever its extension, a zip archive named
     /// <c>.xls</c> is read as <c>.xlsx</c>, and a text export named <c>.xls</c> (tab-separated or CSV, as many applications
-    /// produce) is read as delimited text. An HTML or XML export named <c>.xls</c> is refused.
+    /// produce) is read as delimited text. An HTML or XML export named <c>.xls</c> is refused. The numbers of a workbook are read at
+    /// <see cref="SpreadsheetSchema.NumberPrecision"/>.
     /// </summary>
-    /// <param name="content">The file content. It is copied to memory, so a browser or network stream can be passed as it is.</param>
+    /// <param name="content">The file content. It is copied to memory once, so a browser or network stream can be passed as it is. When the stream tells its <see cref="Stream.Length"/>, the copy is made at that size, and a file larger than <paramref name="maxBytes"/> is refused before it is read.</param>
     /// <param name="fileName">The file name. Its extension selects the reader, except for a legacy workbook.</param>
     /// <param name="maxBytes">The largest file accepted, in bytes (10 MB by default).</param>
     /// <param name="cancellationToken">Cancels the copy.</param>
@@ -594,14 +610,21 @@ public abstract partial class SpreadsheetImporter
         ArgumentNullException.ThrowIfNull(content);
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
 
-        using var buffer = new MemoryStream();
+        // One copy of the file, at its size when the stream tells it (a browser file stream cannot seek but knows its length). The size
+        // is only a hint for a stream that cannot seek: the copy still grows if more bytes come.
+        var length = LengthHint(content);
+        if (length > maxBytes && content.CanSeek)
+        {
+            throw new InvalidDataException($"The file is larger than {SizeText(maxBytes)}.");
+        }
+        using var buffer = new MemoryStream((int)Math.Min(Math.Clamp(length, 0, maxBytes), Array.MaxLength));
         var chunk = new byte[81920];
         int read;
         while ((read = await content.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
         {
             if (buffer.Length + read > maxBytes)
             {
-                throw new InvalidDataException($"The file is larger than {maxBytes / (1024 * 1024)} MB.");
+                throw new InvalidDataException($"The file is larger than {SizeText(maxBytes)}.");
             }
             buffer.Write(chunk, 0, read);
         }
@@ -610,7 +633,7 @@ public abstract partial class SpreadsheetImporter
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, 8));
         if (CompoundFile.HasSignature(head))
         {
-            LoadWorkbook(SpreadsheetXlsReader.Read(buffer, fileName));
+            LoadWorkbook(SpreadsheetXlsReader.Read(buffer, fileName, Schema.NumberPrecision));
             return;
         }
         if (extension == ".xls")
@@ -619,10 +642,10 @@ public abstract partial class SpreadsheetImporter
             // like a .csv file, while an HTML or XML export (a web page table, the Excel 2003 XML format) is refused, since its rows are markup.
             if (head.Length >= 4 && head[0] == 'P' && head[1] == 'K' && head[2] == 3 && head[3] == 4)
             {
-                LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName));
+                LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, Schema.NumberPrecision));
                 return;
             }
-            var exported = DecodeText(buffer.ToArray());
+            var exported = Decode(Content(buffer));
             if (exported.AsSpan().TrimStart(['\uFEFF', ' ', '\t', '\r', '\n']).StartsWith("<"))
             {
                 throw new InvalidDataException("The .xls file is an HTML or XML export, not a workbook. Save it as .xlsx or .csv.");
@@ -636,11 +659,32 @@ public abstract partial class SpreadsheetImporter
         }
         if (extension == ".xlsx")
         {
-            LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName));
+            LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, Schema.NumberPrecision));
             return;
         }
-        LoadText(DecodeText(buffer.ToArray()), fileName);
+        LoadText(Decode(Content(buffer)), fileName);
     }
+
+    // A size in megabytes when it is a whole number of them, otherwise in kilobytes (at least 1): "10 MB", "500 KB", "1,536 KB".
+    internal static string SizeText(long bytes) => bytes > 0 && bytes % (1024 * 1024) == 0
+        ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024 * 1024)} MB")
+        : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(1, (long)Math.Round(bytes / 1024.0)):N0} KB");
+
+    private static long LengthHint(Stream content)
+    {
+        try
+        {
+            return content.CanSeek ? content.Length - content.Position : content.Length;
+        }
+        catch (NotSupportedException)
+        {
+            return 0;
+        }
+    }
+
+    private static ReadOnlySpan<byte> Content(MemoryStream buffer) => buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+
+    private string Decode(ReadOnlySpan<byte> bytes) => Schema.Encoding is { } encoding ? encoding.GetString(bytes) : DecodeText(bytes);
 
     // Text has no control characters other than tab, line breaks and form feed: anything else is a damaged or unknown binary file.
     private static bool IsPlainText(string text)
@@ -652,17 +696,34 @@ public abstract partial class SpreadsheetImporter
         return true;
     }
 
-    private static string DecodeText(byte[] bytes)
+    // UTF-16 with a byte order mark (Excel's Unicode Text, the tab-separated reports of ad platforms), then UTF-8, then Windows-1252: the
+    // ANSI code page Excel writes CSV in for Western Europe and the Americas. It is Latin-1 except for 0x80 to 0x9F, where it has the euro
+    // sign and typographic punctuation instead of control characters.
+    private static string DecodeText(ReadOnlySpan<byte> bytes)
     {
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) return Encoding.Unicode.GetString(bytes[2..]);
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) return Encoding.BigEndianUnicode.GetString(bytes[2..]);
         try
         {
             return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
         }
         catch (DecoderFallbackException)
         {
-            return Encoding.Latin1.GetString(bytes);
+            return string.Create(bytes.Length, bytes, static (chars, source) =>
+            {
+                for (var i = 0; i < source.Length; i++)
+                {
+                    var b = source[i];
+                    chars[i] = b is >= 0x80 and <= 0x9F ? Windows1252High[b - 0x80] : (char)b;
+                }
+            });
         }
     }
+
+    // The characters of bytes 0x80 to 0x9F in Windows-1252. The five bytes it leaves undefined keep their Latin-1 character.
+    private const string Windows1252High =
+        "\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F" +
+        "\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178";
 
     /// <summary>Loads a prepared workbook, replacing any previous file and discarding the user's column choices, answers, edits and discards. Detects the sheet and header row unless the schema forces them.</summary>
     /// <param name="workbook">The workbook, for example built from an Excel reader of your choice.</param>
@@ -831,6 +892,77 @@ public abstract partial class SpreadsheetImporter
         _edits.Remove((rowIndex, fieldKey));
         ReparseRows([rowIndex], alwaysRebuildQuestions: false);
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Replaces a value in every cell of one column, as if the user had edited each cell that changes with <see cref="EditCell"/>: the edits are kept
+    /// the same way (<see cref="SpreadsheetCellView.Edited"/>, <see cref="RevertCell"/> restores the file text of one cell), a server rejection of a
+    /// changed row is cleared, and the changed rows are checked again at once, with one <see cref="Changed"/> event for the whole column.
+    /// </summary>
+    /// <remarks>
+    /// The cell text matched is the one the review shows in the editor (<see cref="SpreadsheetCellView.Text"/>: an earlier edit, else the file text),
+    /// not the option label of a select column. Rows left out are changed too, so a row brought back reads the same as the others; rows the server
+    /// accepted, and every row while a submit runs, are not. Like <see cref="EditCell"/>, it does not check <see cref="SpreadsheetColumnSchema.Editable"/>:
+    /// a UI offers it on the columns it lets the user edit.
+    /// </remarks>
+    /// <param name="fieldKey">The key of the column.</param>
+    /// <param name="find">The value to look for. Empty with <see cref="SpreadsheetReplaceMatch.WholeCell"/>: the empty cells.</param>
+    /// <param name="replacement">The text to put instead, trimmed in a whole cell like the text of <see cref="EditCell"/>. Empty clears what was found.</param>
+    /// <param name="match">Whether <paramref name="find"/> is the whole cell (the default) or a part of it.</param>
+    /// <returns>The number of cells that changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldKey"/>, <paramref name="find"/> or <paramref name="replacement"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">No column has the key <paramref name="fieldKey"/>, <paramref name="find"/> is empty with <see cref="SpreadsheetReplaceMatch.Part"/>, or <paramref name="match"/> is not a defined value.</exception>
+    public int ReplaceInColumn(string fieldKey, string find, string replacement, SpreadsheetReplaceMatch match = SpreadsheetReplaceMatch.WholeCell)
+    {
+        var changed = new List<int>();
+        foreach (var (rowIndex, text) in Replacements(fieldKey, find, replacement, match))
+        {
+            _edits[(rowIndex, fieldKey)] = text;
+            _serverRejections.Remove(rowIndex);
+            changed.Add(rowIndex);
+        }
+        if (changed.Count == 0) return 0;
+        ReparseRows(changed, alwaysRebuildQuestions: false);
+        Changed?.Invoke();
+        return changed.Count;
+    }
+
+    /// <summary>
+    /// The number of cells <see cref="ReplaceInColumn"/> would change with the same arguments, without changing them: the count a find and replace
+    /// shows before the user applies it. It reads each row of the column once and raises no event.
+    /// </summary>
+    /// <param name="fieldKey">The key of the column.</param>
+    /// <param name="find">The value to look for. Empty with <see cref="SpreadsheetReplaceMatch.WholeCell"/>: the empty cells.</param>
+    /// <param name="replacement">The text to put instead. A cell that already reads it is not counted.</param>
+    /// <param name="match">Whether <paramref name="find"/> is the whole cell (the default) or a part of it.</param>
+    /// <returns>The number of cells that would change.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldKey"/>, <paramref name="find"/> or <paramref name="replacement"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">No column has the key <paramref name="fieldKey"/>, <paramref name="find"/> is empty with <see cref="SpreadsheetReplaceMatch.Part"/>, or <paramref name="match"/> is not a defined value.</exception>
+    public int CountReplaceInColumn(string fieldKey, string find, string replacement, SpreadsheetReplaceMatch match = SpreadsheetReplaceMatch.WholeCell) =>
+        Replacements(fieldKey, find, replacement, match).Count();
+
+    // The cells of a column a replacement changes, with their new text. The arguments are checked when it is called, not when it is read.
+    private IEnumerable<(int RowIndex, string Text)> Replacements(string fieldKey, string find, string replacement, SpreadsheetReplaceMatch match)
+    {
+        ArgumentNullException.ThrowIfNull(fieldKey);
+        ArgumentNullException.ThrowIfNull(find);
+        ArgumentNullException.ThrowIfNull(replacement);
+        if (!Enum.IsDefined(match)) throw new ArgumentException($"{match} is not a SpreadsheetReplaceMatch.", nameof(match));
+        if (match == SpreadsheetReplaceMatch.Part && find.Length == 0) throw new ArgumentException("The text to find inside the cells is empty.", nameof(find));
+        if (!Fields.Any(f => string.Equals(f.Column.Key, fieldKey, StringComparison.Ordinal))) throw new ArgumentException($"No column has the key '{fieldKey}'.", nameof(fieldKey));
+        return Changes(AllRows, find.Trim());
+
+        IEnumerable<(int, string)> Changes(IReadOnlyList<SpreadsheetRow> rows, string wanted)
+        {
+            foreach (var row in rows)
+            {
+                if (RowLocked(row.Index) || !row.Cells.TryGetValue(fieldKey, out var cell)) continue;
+                var text = match == SpreadsheetReplaceMatch.WholeCell
+                    ? string.Equals(cell.Text.Trim(), wanted, StringComparison.OrdinalIgnoreCase) ? replacement.Trim() : cell.Text
+                    : cell.Text.Replace(find, replacement, StringComparison.OrdinalIgnoreCase).Trim();
+                if (!string.Equals(text, cell.Text, StringComparison.Ordinal)) yield return (row.Index, text);
+            }
+        }
     }
 
     /// <summary>Leaves rows out of the import (reason <see cref="SpreadsheetDiscardReason.Manual"/>) and clears the selection.</summary>
@@ -1170,15 +1302,26 @@ public abstract partial class SpreadsheetImporter
 
     /// <summary>Builds a CSV template for users to fill in: a header row and an example row for every column without <see cref="SpreadsheetColumnSchema.From"/>.</summary>
     /// <returns>Comma-separated text starting with a byte order mark. Headers are the first of <see cref="SpreadsheetColumnSchema.Headers"/>, or the label.</returns>
-    public string ExportTemplateCsv()
+    public string ExportTemplateCsv() => ExportTemplateCsv(',');
+
+    /// <summary>Builds the template of <see cref="ExportTemplateCsv()"/> with another separator, for example <c>;</c>, which Excel expects in the languages that write decimals with a comma.</summary>
+    /// <param name="delimiter">The separator of the cells. Any character but a quote or a line break: every cell is quoted.</param>
+    /// <returns>Text separated by <paramref name="delimiter"/>, starting with a byte order mark.</returns>
+    /// <exception cref="ArgumentException"><paramref name="delimiter"/> is a quote or a line break.</exception>
+    public string ExportTemplateCsv(char delimiter)
     {
+        CheckDelimiter(delimiter, nameof(delimiter));
         var cols = Schema.Columns.Where(c => string.IsNullOrEmpty(c.From)).ToList();
         var sb = new StringBuilder();
         sb.Append('\uFEFF');
-        sb.AppendLine(string.Join(',', cols.Select(c => CsvCell(c.Headers?.FirstOrDefault() ?? c.EffectiveLabel))));
-        sb.AppendLine(string.Join(',', cols.Select(c => CsvCell(c.Example ?? ""))));
+        sb.AppendLine(string.Join(delimiter, cols.Select(c => CsvCell(c.Headers?.FirstOrDefault() ?? c.EffectiveLabel))));
+        sb.AppendLine(string.Join(delimiter, cols.Select(c => CsvCell(c.Example ?? ""))));
         return sb.ToString();
     }
+
+    // Every cell is quoted, so any separator works but the quote itself and the line breaks, which end a record.
+    internal static char CheckDelimiter(char delimiter, string paramName) =>
+        delimiter is '"' or '\r' or '\n' ? throw new ArgumentException("A quote or a line break cannot separate cells.", paramName) : delimiter;
 
     // One quoted CSV cell, safe to open in a spreadsheet application. A text that starts with = @ tab or carriage return, or with + or - and is not
     // a plain number, would be read as a formula (CSV injection), so it gets an apostrophe in front, which spreadsheets show as text. Quotes are doubled.
@@ -1201,8 +1344,18 @@ public abstract partial class SpreadsheetImporter
     /// <param name="issueText">Turns an issue into the text of the <c>Issues</c> column. Defaults to <see cref="SpreadsheetRowIssue.Message"/>. <c>KlySpreadsheetImport</c> passes the message of the user's locale.</param>
     /// <param name="issuesHeader">The heading of the last column. Defaults to <c>Issues</c>.</param>
     /// <returns>Comma-separated text starting with a byte order mark. There is one column per schema column that is not computed with <see cref="SpreadsheetColumnSchema.From"/>, in schema order, headed by the file header it was read from (or the first of <see cref="SpreadsheetColumnSchema.Headers"/>, or the label, when it was not mapped), then an <c>Issues</c> column. Cells hold the text being parsed, user edits included.</returns>
-    public string ExportInvalidRowsCsv(Func<SpreadsheetRowIssue, string>? issueText = null, string issuesHeader = "Issues")
+    public string ExportInvalidRowsCsv(Func<SpreadsheetRowIssue, string>? issueText = null, string issuesHeader = "Issues") =>
+        ExportInvalidRowsCsv(',', issueText, issuesHeader);
+
+    /// <summary>Builds the CSV of <see cref="ExportInvalidRowsCsv(Func{SpreadsheetRowIssue, string}?, string)"/> with another separator, for example <c>;</c>, which Excel expects in the languages that write decimals with a comma.</summary>
+    /// <param name="delimiter">The separator of the cells. Any character but a quote or a line break: every cell is quoted.</param>
+    /// <param name="issueText">Turns an issue into the text of the <c>Issues</c> column. Defaults to <see cref="SpreadsheetRowIssue.Message"/>.</param>
+    /// <param name="issuesHeader">The heading of the last column. Defaults to <c>Issues</c>.</param>
+    /// <returns>Text separated by <paramref name="delimiter"/>, starting with a byte order mark.</returns>
+    /// <exception cref="ArgumentException"><paramref name="delimiter"/> is a quote or a line break.</exception>
+    public string ExportInvalidRowsCsv(char delimiter, Func<SpreadsheetRowIssue, string>? issueText = null, string issuesHeader = "Issues")
     {
+        CheckDelimiter(delimiter, nameof(delimiter));
         issueText ??= i => i.Message;
         var fields = _fields.Where(f => string.IsNullOrEmpty(f.Column.From)).ToList();
         var sb = new StringBuilder();
@@ -1210,12 +1363,12 @@ public abstract partial class SpreadsheetImporter
         var headers = fields
             .Select(f => f.HeaderText ?? f.Column.Headers?.FirstOrDefault() ?? f.Column.EffectiveLabel)
             .Append(issuesHeader);
-        sb.AppendLine(string.Join(',', headers.Select(CsvCell)));
+        sb.AppendLine(string.Join(delimiter, headers.Select(CsvCell)));
         foreach (var row in InvalidRows)
         {
             var cells = fields.Select(f => row.Cells.TryGetValue(f.Column.Key, out var cv) ? cv.Text : "");
             var issuesText = string.Join("; ", row.Issues.Select(i => i.Field is not null ? $"{i.Field}: {issueText(i)}" : issueText(i)));
-            sb.AppendLine(string.Join(',', cells.Append(issuesText).Select(CsvCell)));
+            sb.AppendLine(string.Join(delimiter, cells.Append(issuesText).Select(CsvCell)));
         }
         return sb.ToString();
     }
@@ -1265,6 +1418,7 @@ public abstract partial class SpreadsheetImporter
         for (var r = 0; r < scanLimit; r++)
         {
             var rowCells = sheet.Rows[r];
+            var normalized = new string?[rowCells.Count];      // each cell is normalized once, not once per column
             var used = new HashSet<int>();
             var matches = 0;
             foreach (var col in colFields)
@@ -1272,7 +1426,8 @@ public abstract partial class SpreadsheetImporter
                 for (var c = 0; c < rowCells.Count; c++)
                 {
                     if (used.Contains(c) || string.IsNullOrWhiteSpace(rowCells[c])) continue;
-                    if (IsHeaderMatch(col, rowCells[c]) || IsSavedHeader(col, rowCells[c]))
+                    var text = normalized[c] ??= NormalizeText(rowCells[c]);
+                    if (IsHeaderMatch(col, text) || IsSavedHeader(col, text))
                     {
                         used.Add(c);
                         matches++;
@@ -1510,19 +1665,27 @@ public abstract partial class SpreadsheetImporter
 
     // A header the saved mapping sends to this column counts when looking for the header row, so a file whose headers are renamed (and
     // sit under a banner) is still read from the right row.
-    private bool IsSavedHeader(SpreadsheetColumnSchema col, string headerText) =>
-        _savedMapping is { } saved && saved.Columns.TryGetValue(NormalizeText(headerText), out var key) && ResolveProfileKey(key) == col.Key;
+    private bool IsSavedHeader(SpreadsheetColumnSchema col, string normalizedHeader) =>
+        _savedMapping is { } saved && saved.Columns.TryGetValue(normalizedHeader, out var key) && ResolveProfileKey(key) == col.Key;
 
-    private static bool IsHeaderMatch(SpreadsheetColumnSchema col, string headerText)
+    // Whether a header, already normalized, names the column: its key, its label or one of its other headers.
+    private bool IsHeaderMatch(SpreadsheetColumnSchema col, string normalizedHeader) =>
+        normalizedHeader.Length > 0 && HeaderNames(col).Contains(normalizedHeader);
+
+    // The normalized key, label and other headers of each column, computed once: the columns of a schema do not change.
+    private Dictionary<SpreadsheetColumnSchema, HashSet<string>>? _headerNames;
+
+    private HashSet<string> HeaderNames(SpreadsheetColumnSchema col)
     {
-        var norm = NormalizeText(headerText);
-        if (string.IsNullOrEmpty(norm)) return false;
-        if (NormalizeText(col.Key) == norm || NormalizeText(col.EffectiveLabel) == norm) return true;
-        if (col.Headers is not null)
+        _headerNames ??= new(ReferenceEqualityComparer.Instance);
+        if (!_headerNames.TryGetValue(col, out var names))
         {
-            return col.Headers.Any(h => NormalizeText(h) == norm);
+            names = new HashSet<string>(StringComparer.Ordinal) { NormalizeText(col.Key), NormalizeText(col.EffectiveLabel) };
+            foreach (var header in col.Headers ?? []) names.Add(NormalizeText(header));
+            names.Remove("");
+            _headerNames[col] = names;
         }
-        return false;
+        return names;
     }
 
     /// <summary>
@@ -1594,11 +1757,26 @@ public abstract partial class SpreadsheetImporter
         return sb.ToString();
     }
 
-    /// <summary>Parses CSV, TSV or semicolon-separated text into a sheet. Handles quoted fields with doubled quotes and line breaks, and strips a leading byte order mark.</summary>
+    /// <summary>
+    /// Parses CSV, TSV or semicolon-separated text into a sheet. Handles quoted fields with doubled quotes and line breaks, and strips a leading byte order mark.
+    /// Like Excel, it keeps the first <see cref="SpreadsheetSheet.MaxColumns"/> cells of a row and sets <see cref="SpreadsheetSheet.ColumnsLeftOut"/> when a row had more.
+    /// </summary>
     /// <param name="content">The text to parse. Null or empty gives an empty sheet.</param>
     /// <param name="sheetName">The name of the resulting sheet.</param>
     /// <returns>A sheet of the non-empty rows with trimmed cells. <see cref="SpreadsheetSheet.RowNumbers"/> counts blank records too.</returns>
-    public static SpreadsheetSheet ParseDelimitedSheet(string? content, string sheetName = "Sheet 1")
+    public static SpreadsheetSheet ParseDelimitedSheet(string? content, string sheetName = "Sheet 1") =>
+        ParseDelimited(content, sheetName, null);
+
+    /// <summary>Parses delimited text into a sheet like <see cref="ParseDelimitedSheet(string?, string)"/>, with a separator given instead of detected from the first row.</summary>
+    /// <param name="content">The text to parse. Null or empty gives an empty sheet.</param>
+    /// <param name="delimiter">The separator of the cells. Any character but a quote or a line break.</param>
+    /// <param name="sheetName">The name of the resulting sheet.</param>
+    /// <returns>A sheet of the non-empty rows with trimmed cells.</returns>
+    /// <exception cref="ArgumentException"><paramref name="delimiter"/> is a quote or a line break.</exception>
+    public static SpreadsheetSheet ParseDelimitedSheet(string? content, char delimiter, string sheetName = "Sheet 1") =>
+        ParseDelimited(content, sheetName, CheckDelimiter(delimiter, nameof(delimiter)));
+
+    private static SpreadsheetSheet ParseDelimited(string? content, string sheetName, char? delimiter)
     {
         if (string.IsNullOrEmpty(content))
         {
@@ -1606,7 +1784,7 @@ public abstract partial class SpreadsheetImporter
         }
 
         var text = content[0] == '\uFEFF' ? content[1..] : content;
-        var sep = DetectSeparator(text);
+        var sep = delimiter ?? DetectSeparator(text);
 
         var rows = new List<IReadOnlyList<string>>();
         var rowNumbers = new List<int>();
@@ -1614,6 +1792,15 @@ public abstract partial class SpreadsheetImporter
         var field = new StringBuilder();
         var inQuotes = false;
         var fileRowNum = 1;
+        var columnsLeftOut = false;
+
+        // A cell past the column limit is parsed, so that its quotes and separators keep their meaning, but not kept.
+        void EndField()
+        {
+            if (current.Count < SpreadsheetSheet.MaxColumns) current.Add(field.ToString().Trim());
+            else columnsLeftOut = true;
+            field.Clear();
+        }
 
         for (var i = 0; i < text.Length; i++)
         {
@@ -1643,14 +1830,12 @@ public abstract partial class SpreadsheetImporter
             }
             else if (ch == sep)
             {
-                current.Add(field.ToString().Trim());
-                field.Clear();
+                EndField();
             }
             else if (ch is '\r' or '\n')
             {
                 if (ch == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
-                current.Add(field.ToString().Trim());
-                field.Clear();
+                EndField();
                 if (current.Any(c => c.Length > 0))
                 {
                     rows.Add(current);
@@ -1667,7 +1852,7 @@ public abstract partial class SpreadsheetImporter
 
         if (field.Length > 0 || current.Count > 0)
         {
-            current.Add(field.ToString().Trim());
+            EndField();
             if (current.Any(c => c.Length > 0))
             {
                 rows.Add(current);
@@ -1675,7 +1860,7 @@ public abstract partial class SpreadsheetImporter
             }
         }
 
-        return new SpreadsheetSheet(sheetName, rows, rowNumbers);
+        return new SpreadsheetSheet(sheetName, rows, rowNumbers) { ColumnsLeftOut = columnsLeftOut };
     }
 
     private static char DetectSeparator(string text)

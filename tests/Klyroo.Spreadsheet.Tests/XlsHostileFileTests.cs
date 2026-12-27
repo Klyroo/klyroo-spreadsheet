@@ -171,7 +171,7 @@ public sealed class XlsHostileFileTests
                 Assert.True(exception is null or InvalidDataException, $"round {round}: {exception}");
             }
         }
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeBudget.Of(TimeSpan.FromSeconds(60)), $"took {watch.Elapsed}");
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Text;
 
 namespace Klyroo.Spreadsheet;
 
@@ -28,7 +29,10 @@ public abstract class SpreadsheetSchema
         int ruleTimeoutLimit,
         int batchSize,
         int validateBatchSize,
-        int lookupBatchSize)
+        int lookupBatchSize,
+        char? delimiter = null,
+        Encoding? encoding = null,
+        SpreadsheetNumberPrecision numberPrecision = SpreadsheetNumberPrecision.Exact)
     {
         Key = key;
         Accept = accept;
@@ -44,6 +48,9 @@ public abstract class SpreadsheetSchema
         BatchSize = batchSize;
         ValidateBatchSize = validateBatchSize;
         LookupBatchSize = lookupBatchSize;
+        Delimiter = delimiter;
+        Encoding = encoding;
+        NumberPrecision = numberPrecision;
     }
 
     /// <summary>A name for the import. The component uses it to name the downloads and a saved mapping profile is tied to it.</summary>
@@ -73,6 +80,26 @@ public abstract class SpreadsheetSchema
     /// <summary>The number of keys passed to the existing-record lookup per call. Zero or less sends all keys in one call.</summary>
     public int LookupBatchSize { get; }
 
+    /// <summary>
+    /// The separator of the cells of delimited text read by <see cref="SpreadsheetImporter.LoadText"/> and <see cref="SpreadsheetImporter.LoadFileAsync"/>,
+    /// and of the CSV files the component offers to download. <see langword="null"/> (the default) detects it from the first row of each file
+    /// (tab, semicolon or comma) and downloads comma-separated files. Pasted text is always detected: spreadsheets copy cells with tabs.
+    /// </summary>
+    public char? Delimiter { get; }
+    /// <summary>
+    /// The encoding of the text files read by <see cref="SpreadsheetImporter.LoadFileAsync"/>. <see langword="null"/> (the default) detects it:
+    /// UTF-16 with a byte order mark, UTF-8, or Windows-1252. Set it for a file that detection cannot tell, such as UTF-16 without a byte
+    /// order mark or a code page other than Windows-1252 (register <c>CodePagesEncodingProvider</c> to get one).
+    /// </summary>
+    public Encoding? Encoding { get; }
+    /// <summary>
+    /// How <see cref="SpreadsheetImporter.LoadFileAsync"/> reads the numbers of an <c>.xlsx</c> or <c>.xls</c> workbook. <see cref="SpreadsheetNumberPrecision.Exact"/>
+    /// (the default) keeps every digit of the binary value Excel saved, so a price computed by a formula can arrive as <c>14.399999999999999</c>;
+    /// <see cref="SpreadsheetNumberPrecision.Excel"/> rounds the numbers that are not whole to the 15 significant digits Excel shows (<c>14.4</c>).
+    /// Delimited text is read as it is written, whatever this value.
+    /// </summary>
+    public SpreadsheetNumberPrecision NumberPrecision { get; }
+
     /// <summary>The position of the row key column in <see cref="Columns"/>, or -1 when there is no row key.</summary>
     internal int RowKeyIndex { get; }
 
@@ -98,7 +125,7 @@ public abstract class SpreadsheetSchema
     /// <typeparam name="TRow">The row class. The importer creates one instance per row with its public parameterless constructor and sets the column properties on it.</typeparam>
     /// <param name="configure">Declares the columns and policies.</param>
     /// <returns>The immutable schema, safe to share between importers.</returns>
-    /// <exception cref="ArgumentException">A column is declared twice, a <see cref="SpreadsheetColumnSchema.From"/> source is not declared before its column, or a column type has no reader and no parser.</exception>
+    /// <exception cref="ArgumentException">A column is declared twice, a <see cref="SpreadsheetColumnSchema.From"/> source is not declared before its column, a column type has no reader and no parser, or <see cref="SpreadsheetSchemaBuilder{TRow}.Delimiter"/> is a quote or a line break.</exception>
     public static SpreadsheetSchema<TRow> For<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TRow>(Action<SpreadsheetSchemaBuilder<TRow>> configure)
         where TRow : class, new()
     {
@@ -113,7 +140,7 @@ public abstract class SpreadsheetSchema
     /// <param name="factory">Creates an empty row. The importer then sets the column properties on it.</param>
     /// <param name="configure">Declares the columns and policies.</param>
     /// <returns>The immutable schema, safe to share between importers.</returns>
-    /// <exception cref="ArgumentException">A column is declared twice, a <see cref="SpreadsheetColumnSchema.From"/> source is not declared before its column, or a column type has no reader and no parser.</exception>
+    /// <exception cref="ArgumentException">A column is declared twice, a <see cref="SpreadsheetColumnSchema.From"/> source is not declared before its column, a column type has no reader and no parser, or <see cref="SpreadsheetSchemaBuilder{TRow}.Delimiter"/> is a quote or a line break.</exception>
     public static SpreadsheetSchema<TRow> For<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TRow>(Func<TRow> factory, Action<SpreadsheetSchemaBuilder<TRow>> configure)
         where TRow : class
     {
@@ -134,7 +161,7 @@ public sealed class SpreadsheetSchema<TRow> : SpreadsheetSchema where TRow : cla
 
     internal SpreadsheetSchema(SpreadsheetSchemaSettings<TRow> s, SpreadsheetColumn<TRow>[] columns)
         : base(s.Key, s.Accept, s.MaxRows, s.ForcedSheet, s.ForcedHeaderRow, columns, s.RowKeyField, s.Duplicates, s.ExistingAction,
-            s.RuleTimeoutLimit, s.BatchSize, s.ValidateBatchSize, s.LookupBatchSize)
+            s.RuleTimeoutLimit, s.BatchSize, s.ValidateBatchSize, s.LookupBatchSize, s.Delimiter, s.Encoding, s.NumberPrecision)
     {
         _factory = s.Factory;
         _typedColumns = columns;
@@ -249,6 +276,9 @@ internal sealed class SpreadsheetSchemaSettings<TRow> where TRow : class
     public int BatchSize { get; init; }
     public int ValidateBatchSize { get; init; }
     public int LookupBatchSize { get; init; }
+    public char? Delimiter { get; init; }
+    public Encoding? Encoding { get; init; }
+    public SpreadsheetNumberPrecision NumberPrecision { get; init; }
     public IReadOnlyDictionary<string, TRow>? ExistingRecords { get; init; }
     public Func<TRow, IReadOnlyList<SpreadsheetRowIssue>>? ValidateRow { get; init; }
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmit { get; init; }
@@ -289,6 +319,12 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
     public int ValidateBatchSize { get; set; } = 500;
     /// <summary>The number of keys passed to <see cref="LookupExistingRecordsAsync"/> per call. Zero or less sends all keys in one call. Defaults to 500.</summary>
     public int LookupBatchSize { get; set; } = 500;
+    /// <summary>The separator of delimited text, instead of detecting it, and of the CSV downloads. Any character but a quote or a line break. See <see cref="SpreadsheetSchema.Delimiter"/>.</summary>
+    public char? Delimiter { get; set; }
+    /// <summary>The encoding of text files, instead of detecting it. See <see cref="SpreadsheetSchema.Encoding"/>.</summary>
+    public Encoding? Encoding { get; set; }
+    /// <summary>How the numbers of an Excel workbook are read: every digit (<see cref="SpreadsheetNumberPrecision.Exact"/>, the default) or the 15 significant digits Excel shows (<see cref="SpreadsheetNumberPrecision.Excel"/>). See <see cref="SpreadsheetSchema.NumberPrecision"/>.</summary>
+    public SpreadsheetNumberPrecision NumberPrecision { get; set; }
     /// <summary>Records that already exist, keyed by the row key text. Needs <see cref="RowKey"/>. See <see cref="SpreadsheetSchema{TRow}.ExistingRecords"/>.</summary>
     public IReadOnlyDictionary<string, TRow>? ExistingRecords { get; set; }
     /// <summary>A cross-field check run on every row after the column rules. See <see cref="SpreadsheetSchema{TRow}.ValidateRow"/>.</summary>
@@ -399,6 +435,9 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
             BatchSize = BatchSize,
             ValidateBatchSize = ValidateBatchSize,
             LookupBatchSize = LookupBatchSize,
+            Delimiter = Delimiter is { } delimiter ? SpreadsheetImporter.CheckDelimiter(delimiter, nameof(Delimiter)) : null,
+            Encoding = Encoding,
+            NumberPrecision = Enum.IsDefined(NumberPrecision) ? NumberPrecision : throw new ArgumentOutOfRangeException(nameof(NumberPrecision), NumberPrecision, "Not a value of SpreadsheetNumberPrecision."),
             ExistingRecords = ExistingRecords,
             ValidateRow = ValidateRow,
             OnSubmit = OnSubmit,

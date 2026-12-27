@@ -6,7 +6,7 @@ namespace Klyroo.Spreadsheet;
 // Reads the Workbook stream of a BIFF8 file (MS-XLS). Every offset and length read from the file is checked against the
 // stream, sheets are parsed once each in file order (a sheet that starts inside the previous one is refused, so the
 // work is bounded by the stream size), and the text kept in cells is capped.
-internal sealed class BiffWorkbookReader(byte[] data)
+internal sealed class BiffWorkbookReader(byte[] data, SpreadsheetNumberPrecision numberPrecision = SpreadsheetNumberPrecision.Exact)
 {
     private const ushort Bof = 0x0809, Eof = 0x000A, Continue = 0x003C, BoundSheet = 0x0085, Sst = 0x00FC, FilePass = 0x002F;
     private const ushort DateMode = 0x0022, Format = 0x041E, Xf = 0x00E0;
@@ -281,7 +281,9 @@ internal sealed class BiffWorkbookReader(byte[] data)
             if (value is >= -9.2233720368547758E18 and < 9.2233720368547758E18) return ((long)value).ToString(CultureInfo.InvariantCulture);
             if (value is > 0 and < 1.8446744073709552E19) return ((ulong)value).ToString(CultureInfo.InvariantCulture);
         }
-        return value.ToString("R", CultureInfo.InvariantCulture);
+        return numberPrecision == SpreadsheetNumberPrecision.Excel && SpreadsheetExcelNumber.Rounded(value) is { } rounded
+            ? rounded
+            : value.ToString("R", CultureInfo.InvariantCulture);
     }
 
     // RK: bit 0 means "divide by 100", bit 1 means the other 30 bits are an integer, otherwise they are the high bits of an IEEE double.
