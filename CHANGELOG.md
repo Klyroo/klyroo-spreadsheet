@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.1.0-preview.3]
+
 ### Added
 
 - `KlySpreadsheetImport.FindAndReplace` (opt-in, Blazor only): a Find and replace button in the review toolbar shows a panel over `ReplaceInColumn`, with the column (those the user may edit), the text to find, the text to put instead and Match the whole cell (checked by default; unchecked, a part of the cell). It counts the cells that would change as the user types, without rendering the review table, applies them with Replace all or Enter, announces the number of cells replaced in the live region (once: after an edit of a cell, or its Undo in the row inspector, the live region reads the counts alone), and closes on Escape with the focus back on its button. Each changed cell is an edit that Undo of the row inspector reverts. New `data-slot` values `spreadsheet-replace-toggle`, `spreadsheet-replace`, `spreadsheet-replace-column`, `-find`, `-with`, `-whole`, `-apply`, `-close`, `-count` and `-hint`, and new `SpreadsheetTexts` members `FindAndReplace`, `ReplaceTitle`, `ReplaceColumn`, `ReplaceFind`, `ReplaceWith`, `ReplaceWholeCell`, `ReplaceMatches`, `ReplaceAll`, `CellsReplaced`, `ReplaceHint` and `CloseReplace`, in the 12 locales. Klyroo.Spreadsheet.Maui has no counterpart: its review has no column menu to host it.
@@ -142,5 +144,7 @@ All notable changes to this project are documented in this file. The format foll
 - Batched submit through `OnSubmit` with per-row server rejections and a retry of the rejected rows.
 - `Klyroo.Spreadsheet`: the `KlySpreadsheetImport` wizard for Blazor and .NET MAUI Blazor Hybrid, with column and value mapping, an editable review table, a row inspector and a precompiled stylesheet, registered with `AddKlyrooSpreadsheet()`.
 
-[Unreleased]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.1...HEAD
+[Unreleased]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.3...HEAD
+[0.1.0-preview.3]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.2...v0.1.0-preview.3
+[0.1.0-preview.2]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.1...v0.1.0-preview.2
 [0.1.0-preview.1]: https://github.com/klyroo/klyroo-spreadsheet/releases/tag/v0.1.0-preview.1
