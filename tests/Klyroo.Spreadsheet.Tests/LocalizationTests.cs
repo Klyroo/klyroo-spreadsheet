@@ -41,7 +41,7 @@ public sealed class LocalizationTests : BunitContext
     public void Every_locale_of_Klyroo_UI_has_a_complete_set()
     {
         Assert.Equal(KlyLocales.All.Select(l => l.Code).Order(StringComparer.OrdinalIgnoreCase), SpreadsheetLocales.Tables.Keys.Order(StringComparer.OrdinalIgnoreCase));
-        Assert.Equal(["en", "fr"], SpreadsheetLocales.ReviewedCodes);
+        Assert.Equal(["en", "fr", "de"], SpreadsheetLocales.ReviewedCodes);
         var properties = typeof(SpreadsheetTexts).GetProperties(BindingFlags.Public | BindingFlags.Instance);
         Assert.True(properties.Length > 100);
         foreach (var (code, texts) in SpreadsheetLocales.Tables)

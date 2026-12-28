@@ -9,7 +9,7 @@ You do not need to write C# to make a difference here, and none of these needs p
 | Contribution | Where to start | Good to know |
 | :--- | :--- | :--- |
 | Fix a small, well-scoped problem | Issues labelled [good first issue](https://github.com/Klyroo/klyroo-spreadsheet/issues?q=is%3Aopen+label%3A%22good+first+issue%22) | Each one names the files involved and how to check the result. Comment on it to say you are taking it. |
-| Review a translation | `src/Klyroo.Spreadsheet/Localization` | Only `en` and `fr` are listed in `SpreadsheetLocales.ReviewedCodes`; the ten other files are drafts. A native speaker's review of one file, with its code added to that list, is a complete pull request. |
+| Review a translation | `src/Klyroo.Spreadsheet/Localization` | Only `en`, `fr` and `de` are listed in `SpreadsheetLocales.ReviewedCodes`; the nine other files are drafts. A native speaker's review of one file, with its code added to that list, is a complete pull request. |
 | Improve the docs | `README.md` and `docs/` | Every page of [spreadsheet.klyroo.xyz](https://spreadsheet.klyroo.xyz/) links to its source with "Edit this page". A clearer sentence, a missing step or a fixed example all count. |
 | Add a test | `tests/Klyroo.Spreadsheet.Tests` (xUnit and bUnit) | A test that pins down a behavior the docs promise but no test checks is always welcome. |
 | Bring the native MAUI wizard closer to Blazor | `src/Klyroo.Spreadsheet.Maui` | Its [README](src/Klyroo.Spreadsheet.Maui/README.md) lists what differs from `KlySpreadsheetImport` (the keyboard grid of the review, Escape in the cell editor). Each item is a good issue to open, then fix. |
@@ -106,7 +106,7 @@ iOS and Mac Catalyst are built on macOS only, and Windows on Windows. A change t
 
 ## Translations
 
-The wizard texts live in `SpreadsheetTexts` (English defaults) and in one file per locale in `src/Klyroo.Spreadsheet/Localization`, registered in `SpreadsheetLocales.Tables`. Every file except English and French starts with a comment that marks it as a draft for review. When a native speaker has reviewed a file, remove that comment and the "Needs review" of its summary, add its code to `SpreadsheetLocales.ReviewedCodes`, and update the expected list in `tests/Klyroo.Spreadsheet.Tests/LocalizationTests.cs`, which pins `ReviewedCodes` and checks that every table is complete.
+The wizard texts live in `SpreadsheetTexts` (English defaults) and in one file per locale in `src/Klyroo.Spreadsheet/Localization`, registered in `SpreadsheetLocales.Tables`. Every file except English, French and German starts with a comment that marks it as a draft for review. When a native speaker has reviewed a file, remove that comment and the "Needs review" of its summary, add its code to `SpreadsheetLocales.ReviewedCodes`, and update the expected list in `tests/Klyroo.Spreadsheet.Tests/LocalizationTests.cs`, which pins `ReviewedCodes` and checks that every table is complete.
 
 ## The stylesheet
 

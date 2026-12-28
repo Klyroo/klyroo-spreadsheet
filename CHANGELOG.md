@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- German (`de`) translations of `Klyroo.Spreadsheet` and `Klyroo.Spreadsheet.Maui` reviewed and added to `SpreadsheetLocales.ReviewedCodes`.
+
 ## [0.1.0-preview.3]
 
 ### Added

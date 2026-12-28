@@ -444,7 +444,7 @@ It is not called when a file is loaded or when a saved mapping is applied automa
 
 Goal: show the wizard and the validation messages in the language of the user.
 
-`KlySpreadsheetImport` takes the locale of Klyroo.UI (the cascading `KlyLocale`, then the locale of `AddKlyrooUi`, then the current UI culture) and shows the texts of that locale. There is one set per locale of `KlyLocales.All` (English, French, German, Spanish, Italian, Portuguese, Brazilian Portuguese, Dutch, Japanese, Simplified Chinese, Arabic and Russian), found by the code of the locale: `pt-PT` gets `pt`, an unknown language gets English. English and French are reviewed; the other sets are drafts waiting for a native speaker (`SpreadsheetLocales.ReviewedCodes` lists the reviewed ones). A text that holds a number or a name is a function, so each language chooses its plural forms and word order.
+`KlySpreadsheetImport` takes the locale of Klyroo.UI (the cascading `KlyLocale`, then the locale of `AddKlyrooUi`, then the current UI culture) and shows the texts of that locale. There is one set per locale of `KlyLocales.All` (English, French, German, Spanish, Italian, Portuguese, Brazilian Portuguese, Dutch, Japanese, Simplified Chinese, Arabic and Russian), found by the code of the locale: `pt-PT` gets `pt`, an unknown language gets English. English, French and German are reviewed; the other sets are drafts waiting for a native speaker (`SpreadsheetLocales.ReviewedCodes` lists the reviewed ones). A text that holds a number or a name is a function, so each language chooses its plural forms and word order.
 
 Change a set in `AddKlyrooSpreadsheet`, in code shared by the server and the WebAssembly client:
 

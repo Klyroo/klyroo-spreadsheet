@@ -1045,7 +1045,7 @@ The built-in texts of Klyroo.Spreadsheet, one set per locale of `KlyLocales.All`
 | Property | Type | Description |
 | :--- | :--- | :--- |
 | `static Ar` | `SpreadsheetTexts` | العربية (ar). Needs review. |
-| `static De` | `SpreadsheetTexts` | Deutsch (de). Needs review. |
+| `static De` | `SpreadsheetTexts` | Deutsch (de). Reviewed. |
 | `static En` | `SpreadsheetTexts` | English. |
 | `static Es` | `SpreadsheetTexts` | Español (es). Needs review. |
 | `static Fr` | `SpreadsheetTexts` | Français (fr). Reviewed. |

@@ -34,7 +34,7 @@ public class ParityTests
     public void Every_locale_of_Klyroo_UI_has_a_complete_set()
     {
         Assert.Equal(Codes.Order(StringComparer.OrdinalIgnoreCase), SpreadsheetLocales.Tables.Keys.Order(StringComparer.OrdinalIgnoreCase));
-        Assert.Equal(["en", "fr"], SpreadsheetLocales.ReviewedCodes);
+        Assert.Equal(["en", "fr", "de"], SpreadsheetLocales.ReviewedCodes);
         var properties = typeof(SpreadsheetTexts).GetProperties(BindingFlags.Public | BindingFlags.Instance);
         Assert.True(properties.Length > 100);
         foreach (var (code, texts) in SpreadsheetLocales.Tables)
@@ -75,6 +75,16 @@ public class ParityTests
         Assert.Equal("Seules les 16\u202f384 premières colonnes du fichier sont lues.", fr.ColumnLimitNotice(SpreadsheetSheet.MaxColumns));
         Assert.Contains("500", fr.FileTooLargeKilobytes(500), StringComparison.Ordinal);
         Assert.Contains("Ko", fr.FileTooLargeKilobytes(500), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_german_set_matches_the_reviewed_texts_of_the_Blazor_package()
+    {
+        var de = SpreadsheetLocales.De;
+        Assert.Equal("Datei auswählen", de.ChooseFile);
+        Assert.Equal("Ausgewählt", de.Selected);
+        Assert.Equal("Nur die ersten 16.384 Spalten der Datei werden gelesen.", de.ColumnLimitNotice(SpreadsheetSheet.MaxColumns));
+        Assert.Equal("Die Datei ist größer als 500 KB.", de.FileTooLargeKilobytes(500));
     }
 
     [Theory]

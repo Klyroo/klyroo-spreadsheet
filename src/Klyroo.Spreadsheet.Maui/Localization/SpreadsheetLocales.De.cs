@@ -2,8 +2,7 @@ namespace Klyroo.Spreadsheet.Maui;
 
 public static partial class SpreadsheetLocales
 {
-    // Draft translation, marked for review by a native speaker before a stable release.
-    /// <summary>Deutsch (de). Needs review.</summary>
+    /// <summary>Deutsch (de). Reviewed.</summary>
     public static SpreadsheetTexts De { get; } = new()
     {
         Import = "Import",
@@ -20,17 +19,17 @@ public static partial class SpreadsheetLocales
         ResumeImport = "Import fortsetzen",
         ImportAnotherFile = "Weitere Datei importieren",
         ImportRows = n => n == 1 ? "1 Zeile importieren" : $"{Grouped(n, ".")} Zeilen importieren",
-        ChooseFileToContinue = "Wählen Sie eine Datei, um fortzufahren",
+        ChooseFileToContinue = "Wählen Sie eine Datei aus, um fortzufahren",
         RequiredColumnsMissing = n => $"Fehlende Pflichtspalten: {n}",
         ValuesToChoose = n => $"Zuzuordnende Werte: {n}",
         RowsWithErrorsLeftOut = n => $"Zeilen mit Fehlern werden ausgelassen: {Grouped(n, ".")}",
         ChooseFile = "Datei auswählen",
         ReadingFile = "Datei wird gelesen…",
         ChooseFileLabel = "Datei zum Importieren auswählen",
-        UpToRows = n => $"bis zu {Grouped(n, ".")} Zeilen",
+        UpToRows = n => n == 1 ? "bis zu 1 Zeile" : $"bis zu {Grouped(n, ".")} Zeilen",
         FileTooLarge = n => $"Die Datei ist größer als {n} MB.",
         FileTooLargeKilobytes = n => $"Die Datei ist größer als {Grouped(n, ".")} KB.",
-        PasteSummary = "Oder aus einer Tabelle kopierte Zeilen einfügen",
+        PasteSummary = "Oder kopierte Zeilen aus einer Tabelle einfügen",
         PasteLabel = "Zu importierende Zeilen",
         PastePlaceholder = "Zeilen hier einfügen, Kopfzeile zuerst",
         UseTheseRows = "Diese Zeilen verwenden",
@@ -55,7 +54,7 @@ public static partial class SpreadsheetLocales
         NotImported = list => $"Nicht importiert: {list}",
         AllValuesFound = "Alle Werte wurden in der Liste gefunden",
         RowCount = n => n == 1 ? "1 Zeile" : $"{Grouped(n, ".")} Zeilen",
-        AnswerFor = value => $"Antwort für {value}",
+        AnswerFor = value => $"Auswahl für {value}",
         Choose = "Auswählen…",
         CreateValue = value => $"„{value}“ anlegen",
         LeaveEmpty = "Leer lassen",
@@ -123,7 +122,7 @@ public static partial class SpreadsheetLocales
         ImportCancelled = "Der Import wurde abgebrochen",
         ImportFailed = "Der Import ist fehlgeschlagen",
         Progress = (done, total) => $"{Grouped(done, ".")} von {Grouped(total, ".")}",
-        AlreadyImported = n => n == 1 ? "1 Zeile ist bereits importiert und wird nicht erneut gesendet." : $"{Grouped(n, ".")} Zeilen sind bereits importiert und werden nicht erneut gesendet.",
+        AlreadyImported = n => n == 1 ? "1 Zeile wurde bereits importiert und wird nicht erneut gesendet." : $"{Grouped(n, ".")} Zeilen wurden bereits importiert und werden nicht erneut gesendet.",
         RowsRefused = n => $"Abgelehnte Zeilen: {Grouped(n, ".")}",
         SendAgain = "Erneut senden",
         SeeThem = "Anzeigen",
@@ -138,10 +137,10 @@ public static partial class SpreadsheetLocales
         IssueRequired = "Pflichtwert fehlt",
         IssueNumber = text => $"„{text}“ ist keine Zahl",
         IssueBoolean = text => $"„{text}“ ist weder Ja noch Nein",
-        IssueDate = text => $"„{text}“ ist kein Datum, das diese Spalte liest",
+        IssueDate = text => $"„{text}“ ist kein gültiges Datum für diese Spalte",
         IssueValueUnknown = text => $"„{text}“ ist kein bekannter Wert · im Schritt „Werte“ zuordnen",
         IssueValueNotFound = text => $"„{text}“ ist kein bekannter Wert",
-        IssueValueSkipped = text => $"Ausgelassen: Für „{text}“ ist festgelegt, dass die Zeilen übersprungen werden",
+        IssueValueSkipped = text => $"Ausgelassen: Zeilen mit „{text}“ werden nicht importiert",
         IssueRowDuplicate = number => $"Gleicher Schlüssel wie Zeile {number}",
         IssueRowExists = "Bereits gespeichert",
         IssueRowFailed = "Diese Zeile konnte nicht geprüft werden",
