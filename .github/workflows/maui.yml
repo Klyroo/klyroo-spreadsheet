@@ -4,9 +4,12 @@ name: MAUI
 # so it is built here, per platform. Every command runs from the project folder, where the project's own global.json (the .NET SDK
 # 11.0.100, rolling forward within the 11.0 feature bands only) and Directory.Build.props apply instead of the ones at the root of the repository.
 on:
+  # Not for a change to the documentation alone: it cannot break these builds, and a macOS machine can take a quarter of an hour to come.
   push:
     branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
