@@ -4,12 +4,29 @@ name: MAUI
 # so it is built here, per platform. Every command runs from the project folder, where the project's own global.json (the .NET SDK
 # 11.0.100, rolling forward within the 11.0 feature bands only) and Directory.Build.props apply instead of the ones at the root of the repository.
 on:
-  # Not for a change to the documentation alone: it cannot break these builds, and a macOS machine can take a quarter of an hour to come.
+  # Not for a change that cannot reach these builds: a macOS machine can take a quarter of an hour to come. The projects built here use
+  # src/Klyroo.Spreadsheet.Maui, src/Klyroo.Spreadsheet.Core, their tests and the shared build files; what they do not use is listed below, so that a new
+  # folder starts the builds until somebody adds it to the list.
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: &not-maui
+      - '**/*.md'
+      - 'docs/**'
+      - 'examples/**'
+      - 'skills/**'
+      - 'src/Klyroo.Spreadsheet/**'
+      - 'tests/Klyroo.Spreadsheet.Tests/**'
+      - 'tests/js/**'
+      - 'build/build-css.sh'
+      - '*.slnx'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/assets/**'
+      - '.github/dependabot.yml'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/docs.yml'
+      - '.github/workflows/release.yml'
   pull_request:
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: *not-maui
   workflow_dispatch:
 
 permissions:
