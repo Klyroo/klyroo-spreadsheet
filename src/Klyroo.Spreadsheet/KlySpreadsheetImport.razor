@@ -4,6 +4,7 @@
 @inherits KlyComponentBase
 @implements IDisposable
 @inject IJSRuntime JS
+@inject IServiceProvider Services
 
 @if (Importer is not null)
 {
@@ -285,6 +286,11 @@
         $"flex w-full flex-col gap-4 rounded-(--klyroo-radius-md) border border-(--klyroo-border) bg-(--klyroo-bg) p-4 text-sm text-(--klyroo-text) {Class}".Trim();
 
     private int _lastPageSizeParameter = -1;
+
+    protected override void OnInitialized()
+    {
+        if (Services.GetService(typeof(Internal.SpreadsheetWarnings)) is Internal.SpreadsheetWarnings { Enabled: true } warnings && AssignedRenderMode is null && !RendererInfo.IsInteractive) warnings.Static(Title);
+    }
 
     protected override void OnParametersSet()
     {

@@ -1,4 +1,6 @@
+using Klyroo.Spreadsheet.Internal;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Klyroo.Spreadsheet;
 
@@ -21,6 +23,7 @@ public static class KlyrooSpreadsheetServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddKlyrooUi(options => configure?.Invoke(options.Extension<KlyrooSpreadsheetOptions>()));
+        services.TryAddSingleton<SpreadsheetWarnings>(SpreadsheetWarnings.Create);
         return services;
     }
 }

@@ -41,7 +41,7 @@ Editing a cell clears that row's rejection, so the row leaves the retry set. See
 
 A `SpreadsheetImporter` holds the state of one import. If you registered it as a singleton or kept it in a static field, everyone shares it. Create one per user and per import, in a page field or a scoped service, and do not use it from several threads.
 
-**`InvalidOperationException`: cannot provide a value for a property of type `ThemeResolver` or `KlyrooOptions`**
+**`InvalidOperationException`: `Klyroo.Spreadsheet is not registered` (in older versions: cannot provide a value for a property of type `ThemeResolver` or `KlyrooOptions`)**
 
 `AddKlyrooSpreadsheet()` is not called, or not called in the project that runs the component. Call it in `Program.cs`, in both the server and the client project for WebAssembly and Auto.
 

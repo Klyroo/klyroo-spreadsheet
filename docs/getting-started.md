@@ -21,11 +21,9 @@ dotnet add package Klyroo.Spreadsheet.Core --prerelease
 
 A schema lists the columns your application wants, and it is typed by the class you want one row to become. Write that class first, then pick its properties with `SpreadsheetSchema.For<TRow>`. Each `Column` takes a member expression, so the property name is the column key, and the kind of cell follows the property type: text for `string`, a number for `int`, `decimal` and the other numeric types, yes or no for `bool`, a date for `DateOnly`, `DateTime` and `DateTimeOffset`, and a choice for an enum. The expression is read, never compiled, so it works with NativeAOT.
 
-This schema expects a SKU, a price written with a decimal comma, and a currency from a fixed list:
+Create `PriceRow.cs`, the row this tutorial imports: a SKU, a price and a currency from a fixed list. In the Blazor project of step 5, put `namespace Acme.Web;` on its first line, with the name of your project.
 
 ```csharp
-using Klyroo.Spreadsheet;
-
 public enum Currency { Eur, Usd }
 
 public sealed class PriceRow
@@ -34,6 +32,12 @@ public sealed class PriceRow
     public decimal Price { get; set; }
     public Currency Currency { get; set; }
 }
+```
+
+Then describe it in `Program.cs`. The price is written with a decimal comma in the files, and the currency with a name or a symbol:
+
+```csharp
+using Klyroo.Spreadsheet;
 
 var schema = SpreadsheetSchema.For<PriceRow>(s =>
 {
@@ -81,12 +85,9 @@ The importer never changes your file. It holds what the user decided (column cho
 
 ## 4. Send the rows to your code
 
-`OnSubmit` receives the importable rows as `SpreadsheetRow<PriceRow>`, which carries the parsed row in `Value`, and returns the rows your server refused, or `null` when it accepted all of them. Set it on the builder of step 2:
+`OnSubmit` receives the importable rows as `SpreadsheetRow<PriceRow>`, which carries the parsed row in `Value`, and returns the rows your server refused, or `null` when it accepted all of them. Add it to the schema of step 2, after the three columns:
 
 ```csharp
-var schema = SpreadsheetSchema.For<PriceRow>(s =>
-{
-    // columns as above
     s.OnSubmit = rows =>
     {
         foreach (var row in rows)
@@ -95,13 +96,12 @@ var schema = SpreadsheetSchema.For<PriceRow>(s =>
         }
         return Task.FromResult<IReadOnlyList<SpreadsheetRejectedRow>?>(null);
     };
-});
 ```
 
-Then submit:
+Then submit, at the end of `Program.cs`:
 
 ```csharp
-await importer.SubmitAsync();                // OnSubmit prints: A-1: 12.5 Eur
+await importer.SubmitAsync();                // OnSubmit prints: A-1: 12.50 Eur
 Console.WriteLine(importer.ImportedCount);   // 1
 ```
 
@@ -129,21 +129,23 @@ Import the namespace in `_Imports.razor`:
 @using Klyroo.Spreadsheet
 ```
 
-Load the stylesheets in `App.razor` or `wwwroot/index.html`, after the two stylesheets of [Klyroo.UI](https://github.com/klyroo/klyroo-ui):
+Load the stylesheet in the `<head>` of `App.razor`, after the two of [Klyroo.UI](https://github.com/klyroo/klyroo-ui), which an app where it is set up already has:
 
-```html
-<link rel="stylesheet" href="_content/Klyroo.UI/klyroo.preflight.css" />
-<link rel="stylesheet" href="_content/Klyroo.UI/klyroo.css" />
-<link rel="stylesheet" href="_content/Klyroo.Spreadsheet/klyroo-spreadsheet.css" />
+```razor
+<link rel="stylesheet" href="@Assets["_content/Klyroo.UI/klyroo.preflight.css"]" />
+<link rel="stylesheet" href="@Assets["_content/Klyroo.UI/klyroo.css"]" />
+<link rel="stylesheet" href="@Assets["_content/Klyroo.Spreadsheet/klyroo-spreadsheet.css"]" />
 ```
+
+In the `wwwroot/index.html` of a .NET MAUI app, use the same `_content/...` paths without `@Assets[...]`.
 
 ## 6. Build the page
 
-`KlySpreadsheetImport` renders the five steps of the wizard (file, columns, values, review, import) for an importer you give it. The component takes the non-generic `SpreadsheetImporter`, because it reads and edits cells as text and never touches your row class, so a `SpreadsheetImporter<PriceRow>` is passed as it is. Its first step lets users choose or drop a file (CSV, TSV, text, `.xlsx` or `.xls`, 10 MB at most by default, see `MaxFileSize`) or paste rows:
+`KlySpreadsheetImport` renders the five steps of the wizard (file, columns, values, review, import) for an importer you give it. The component takes the non-generic `SpreadsheetImporter`, because it reads and edits cells as text and never touches your row class, so a `SpreadsheetImporter<PriceRow>` is passed as it is. Its first step lets users choose or drop a file (CSV, TSV, text, `.xlsx` or `.xls`, 10 MB at most by default, see `MaxFileSize`) or paste rows. Copy `PriceRow.cs` of step 2 into the project, then create `Components/Pages/ImportPrices.razor`:
 
 ```razor
 @page "/prices/import"
-@using Klyroo.Spreadsheet
+@rendermode InteractiveServer
 
 <KlySpreadsheetImport Importer="_importer" Title="Import prices" />
 
@@ -168,9 +170,11 @@ Load the stylesheets in `App.razor` or `wwwroot/index.html`, after the two style
 }
 ```
 
-The page needs an interactive render mode, set on the page or for the whole app. After the file loads, the wizard shows a Continue button. It skips the columns step when every required column matched, and the values step when no select value is unknown, so a clean file goes straight to the review.
+The page needs an interactive render mode, set on the page as here or for the whole app: without one the wizard shows and choosing a file does nothing. After the file loads, the wizard shows a Continue button. It skips the columns step when every required column matched, and the values step when no select value is unknown, so a clean file goes straight to the review.
 
 The component subscribes to the importer's `Changed` event, so a file your own code loads with `LoadText`, `LoadFileAsync` or `LoadWorkbook` shows up too. Keep the importer in a field of the page (one per user and per import), not in a singleton service.
+
+When a component shows but does nothing, look at the log of the app first: in Development it names the most common mistakes and the line that fixes them. The [FAQ](faq.md#troubleshooting) has the rest.
 
 ## Next steps
 
