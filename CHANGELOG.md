@@ -6,9 +6,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- In Development, Klyroo.Spreadsheet writes to the log a `KlySpreadsheetImport` on a page without a render mode, where choosing a file does nothing.
+
 ### Changed
 
 - German (`de`) translations of `Klyroo.Spreadsheet` and `Klyroo.Spreadsheet.Maui` reviewed and added to `SpreadsheetLocales.ReviewedCodes`.
+- The getting started guide can be followed as written: its console part compiles, and its page has a render mode.
 
 ## [0.1.0-preview.3]
 

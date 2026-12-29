@@ -93,10 +93,10 @@ builder.Services.AddKlyrooSpreadsheet();
 @using Klyroo.Spreadsheet
 ```
 
-```html
-<link rel="stylesheet" href="_content/Klyroo.UI/klyroo.preflight.css" />
-<link rel="stylesheet" href="_content/Klyroo.UI/klyroo.css" />
-<link rel="stylesheet" href="_content/Klyroo.Spreadsheet/klyroo-spreadsheet.css" />
+```razor
+<link rel="stylesheet" href="@Assets["_content/Klyroo.UI/klyroo.preflight.css"]" />
+<link rel="stylesheet" href="@Assets["_content/Klyroo.UI/klyroo.css"]" />
+<link rel="stylesheet" href="@Assets["_content/Klyroo.Spreadsheet/klyroo-spreadsheet.css"]" />
 ```
 
 ## Quick start
@@ -149,7 +149,7 @@ In Blazor, give the same importer to `KlySpreadsheetImport`. Users choose or dro
 
 ```razor
 @page "/prices/import"
-@using Klyroo.Spreadsheet
+@rendermode InteractiveServer
 
 <KlySpreadsheetImport Importer="_importer" Title="Import prices" />
 
