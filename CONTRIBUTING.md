@@ -13,7 +13,7 @@ You do not need to write C# to make a difference here, and none of these needs p
 | Improve the docs | `README.md` and `docs/` | Every page of [spreadsheet.klyroo.xyz](https://spreadsheet.klyroo.xyz/) links to its source with "Edit this page". A clearer sentence, a missing step or a fixed example all count. |
 | Add a test | `tests/Klyroo.Spreadsheet.Tests` (xUnit and bUnit) | A test that pins down a behavior the docs promise but no test checks is always welcome. |
 | Bring the native MAUI wizard closer to Blazor | `src/Klyroo.Spreadsheet.Maui` | Its [README](src/Klyroo.Spreadsheet.Maui/README.md) lists what differs from `KlySpreadsheetImport` (the keyboard grid of the review, Escape in the cell editor). Each item is a good issue to open, then fix. |
-| Help someone else | [Discussions](https://github.com/Klyroo/klyroo-spreadsheet/discussions) and open issues | Reproducing a reported bug with a small file, or answering a question you know the answer to, saves a maintainer time. |
+| Help someone else | [Discord](https://klyroo.xyz/discord/), [Discussions](https://github.com/Klyroo/klyroo-spreadsheet/discussions) and open issues | Reproducing a reported bug with a small file, or answering a question you know the answer to, saves a maintainer time. |
 
 For anything larger than a bug fix (a new column kind, a new parameter, a change of behavior), open an issue or a discussion first so the design is agreed before you write code. That conversation avoids a pull request that cannot be merged as written.
 
@@ -171,7 +171,7 @@ Klyroo.Spreadsheet follows [Semantic Versioning](https://semver.org/). While the
 - **Feature**: use the feature template and describe the problem before the solution.
 - **Documentation**: use the documentation template, with the page and what is wrong or missing.
 - **Security**: never in a public issue; follow [SECURITY.md](./SECURITY.md).
-- **Question**: use [GitHub Discussions](https://github.com/Klyroo/klyroo-spreadsheet/discussions).
+- **Question**: ask on [Discord](https://klyroo.xyz/discord/) for a quick answer, or in [GitHub Discussions](https://github.com/Klyroo/klyroo-spreadsheet/discussions) when the answer should stay findable.
 
 ## Recognition
 
