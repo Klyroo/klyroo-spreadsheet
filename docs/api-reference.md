@@ -995,6 +995,10 @@ The decision recorded in a `SpreadsheetValueAnswer` for an unknown select value.
 
 Reads the text of a cell into a value. Replaces the built-in parsing of a column, see `SpreadsheetColumnBuilder.Parser`.
 
+```csharp
+delegate SpreadsheetParseResult<TValue> SpreadsheetParser<TValue>(string text);
+```
+
 ## Klyroo.Spreadsheet
 
 Components (1) · Static classes and extensions (2) · Classes (1) · Records (2) · Enums (1)

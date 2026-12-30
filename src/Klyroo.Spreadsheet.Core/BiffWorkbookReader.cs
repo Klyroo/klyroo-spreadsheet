@@ -76,15 +76,15 @@ internal sealed class BiffWorkbookReader(byte[] data, SpreadsheetNumberPrecision
                         _date1904 = U16(dp) == 1;
                         break;
                     case Format when len >= 5:
-                    {
-                        var cursor = new BiffCursor(data);
-                        cursor.Add(dp, len);
-                        var formatId = cursor.ReadUInt16();
-                        var cch = cursor.ReadUInt16();
-                        var flags = cursor.ReadByte();
-                        _formats[formatId] = cursor.ReadChars(cch, (flags & 1) != 0);
-                        break;
-                    }
+                        {
+                            var cursor = new BiffCursor(data);
+                            cursor.Add(dp, len);
+                            var formatId = cursor.ReadUInt16();
+                            var cch = cursor.ReadUInt16();
+                            var flags = cursor.ReadByte();
+                            _formats[formatId] = cursor.ReadChars(cch, (flags & 1) != 0);
+                            break;
+                        }
                     case Xf when len >= 4:
                         _xfFormats.Add(U16(dp + 2));
                         break;
@@ -92,11 +92,11 @@ internal sealed class BiffWorkbookReader(byte[] data, SpreadsheetNumberPrecision
                         ReadBoundSheet(dp, len);
                         break;
                     case Sst:
-                    {
-                        var cursor = Collect(dp, len, ref next);
-                        ReadSharedStrings(cursor);
-                        break;
-                    }
+                        {
+                            var cursor = Collect(dp, len, ref next);
+                            ReadSharedStrings(cursor);
+                            break;
+                        }
                 }
             }
             pos = next;
@@ -170,20 +170,20 @@ internal sealed class BiffWorkbookReader(byte[] data, SpreadsheetNumberPrecision
                 switch (id)
                 {
                     case LabelSst when len >= 10:
-                    {
-                        var index = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(dp + 6));
-                        Put(rows, U16(dp), U16(dp + 2), index < _sharedStrings.Count ? _sharedStrings[(int)index] : "");
-                        break;
-                    }
+                        {
+                            var index = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(dp + 6));
+                            Put(rows, U16(dp), U16(dp + 2), index < _sharedStrings.Count ? _sharedStrings[(int)index] : "");
+                            break;
+                        }
                     case Label or RString when len >= 9:
-                    {
-                        var cursor = Collect(dp, len, ref next);
-                        cursor.Skip(6);
-                        var cch = cursor.ReadUInt16();
-                        var flags = cursor.ReadByte();
-                        Put(rows, U16(dp), U16(dp + 2), cursor.ReadChars(cch, (flags & 1) != 0));
-                        break;
-                    }
+                        {
+                            var cursor = Collect(dp, len, ref next);
+                            cursor.Skip(6);
+                            var cch = cursor.ReadUInt16();
+                            var flags = cursor.ReadByte();
+                            Put(rows, U16(dp), U16(dp + 2), cursor.ReadChars(cch, (flags & 1) != 0));
+                            break;
+                        }
                     case Number when len >= 14:
                         Put(rows, U16(dp), U16(dp + 2), NumberText(BinaryPrimitives.ReadDoubleLittleEndian(data.AsSpan(dp + 6)), U16(dp + 4)));
                         break;
@@ -191,56 +191,56 @@ internal sealed class BiffWorkbookReader(byte[] data, SpreadsheetNumberPrecision
                         Put(rows, U16(dp), U16(dp + 2), NumberText(DecodeRk(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(dp + 6))), U16(dp + 4)));
                         break;
                     case MulRk when len >= 6:
-                    {
-                        var count = (len - 6) / 6;
-                        var row = U16(dp);
-                        var first = U16(dp + 2);
-                        for (var i = 0; i < count; i++)
                         {
-                            var at = dp + 4 + 6 * i;
-                            Put(rows, row, first + i, NumberText(DecodeRk(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at + 2))), U16(at)));
+                            var count = (len - 6) / 6;
+                            var row = U16(dp);
+                            var first = U16(dp + 2);
+                            for (var i = 0; i < count; i++)
+                            {
+                                var at = dp + 4 + 6 * i;
+                                Put(rows, row, first + i, NumberText(DecodeRk(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at + 2))), U16(at)));
+                            }
+                            break;
                         }
-                        break;
-                    }
                     case BoolErr when len >= 8:
                         Put(rows, U16(dp), U16(dp + 2), BoolErrText(data[dp + 6], data[dp + 7]));
                         break;
                     case Formula when len >= 14:
-                    {
-                        var row = U16(dp);
-                        var column = U16(dp + 2);
-                        pendingString = null;
-                        if (U16(dp + 12) == 0xFFFF)
                         {
-                            // The result is not a number: byte 0 says what it is (0 string, 1 boolean, 2 error, 3 empty).
-                            switch (data[dp + 6])
+                            var row = U16(dp);
+                            var column = U16(dp + 2);
+                            pendingString = null;
+                            if (U16(dp + 12) == 0xFFFF)
                             {
-                                case 0:
-                                    pendingString = (row, column);
-                                    break;
-                                case 1:
-                                    Put(rows, row, column, BoolErrText(data[dp + 8], 0));
-                                    break;
-                                case 2:
-                                    Put(rows, row, column, BoolErrText(data[dp + 8], 1));
-                                    break;
+                                // The result is not a number: byte 0 says what it is (0 string, 1 boolean, 2 error, 3 empty).
+                                switch (data[dp + 6])
+                                {
+                                    case 0:
+                                        pendingString = (row, column);
+                                        break;
+                                    case 1:
+                                        Put(rows, row, column, BoolErrText(data[dp + 8], 0));
+                                        break;
+                                    case 2:
+                                        Put(rows, row, column, BoolErrText(data[dp + 8], 1));
+                                        break;
+                                }
                             }
+                            else
+                            {
+                                Put(rows, row, column, NumberText(BinaryPrimitives.ReadDoubleLittleEndian(data.AsSpan(dp + 6)), U16(dp + 4)));
+                            }
+                            break;
                         }
-                        else
-                        {
-                            Put(rows, row, column, NumberText(BinaryPrimitives.ReadDoubleLittleEndian(data.AsSpan(dp + 6)), U16(dp + 4)));
-                        }
-                        break;
-                    }
                     case StringRecord when pendingString is { } cell:
-                    {
-                        var cursor = Collect(dp, len, ref next);
-                        var cch = cursor.ReadUInt16();
-                        var flags = cursor.ReadByte();
-                        Put(rows, cell.Row, cell.Column, cursor.ReadChars(cch, (flags & 1) != 0));
-                        pendingString = null;
-                        break;
-                    }
+                        {
+                            var cursor = Collect(dp, len, ref next);
+                            var cch = cursor.ReadUInt16();
+                            var flags = cursor.ReadByte();
+                            Put(rows, cell.Row, cell.Column, cursor.ReadChars(cch, (flags & 1) != 0));
+                            pendingString = null;
+                            break;
+                        }
                 }
             }
             pos = next;
