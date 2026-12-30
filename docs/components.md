@@ -1,6 +1,6 @@
 # Components
 
-1 pages, each with the live examples above their code, then the parameters, events and slots of its components. The [API reference](api-reference.md) lists every public type.
+1 page with the live examples above their code, then the parameters, events and slots of its components. The [API reference](api-reference.md) lists every public type.
 
 ## All components
 

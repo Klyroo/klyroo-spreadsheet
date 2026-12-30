@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- Guides to build an import screen of your own and to share column rules between schemas.
+
 ## [0.1.0-preview.4]
 
 ### Added

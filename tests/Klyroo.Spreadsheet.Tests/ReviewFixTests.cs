@@ -203,7 +203,8 @@ public sealed class ReviewFixTests : BunitContext
             };
             var colSku = sb.Column(r => r.Sku);
             sb.RowKey(colSku);
-        })) { DefaultMaxRows = 1 };
+        }))
+        { DefaultMaxRows = 1 };
         importer.LoadText("Sku\nA\nB", "s.csv");
         await importer.ValidateAsync(Token);
         Assert.False(importer.NeedsAsyncValidation);

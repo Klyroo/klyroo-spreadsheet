@@ -17,6 +17,7 @@ Each guide solves one task and assumes you read [Getting started](getting-starte
 - [Edit the review with the keyboard](#edit-the-review-with-the-keyboard)
 - [Replace a value in a whole column](#replace-a-value-in-a-whole-column)
 - [Export a template and the invalid rows](#export-a-template-and-the-invalid-rows)
+- [Build your own import screen](#build-your-own-import-screen)
 - [Test an import](#test-an-import)
 
 ## Parse typed columns and validate them
@@ -54,7 +55,7 @@ Console.WriteLine(importer.ToTyped(importer.AllRows[0]).Value.Launch?.ToString("
 Console.WriteLine(importer.ToTyped(importer.AllRows[1]).Value.Available);             // True
 ```
 
-The kind of each column comes from the property type, and the value of each cell is read into that type. `Sku` is a `string`, so the cell text is the value. `Available` is a `bool`, `Launch` a date and `WeightKg` a number. A nullable property (`DateOnly?`, `double?`) stores `null` for an empty cell and makes the column optional, while a property that cannot hold `null` (`bool`, `int`, an enum) makes its column required unless you give it a `Default`, because an empty cell cannot be stored in it. `ToTyped(row)` gives the `SpreadsheetRow<Product>` of a row, whose `Value` is the filled `Product`; `row.Cells` stays the text of each cell.
+The kind of each column (`SpreadsheetColumnKind`: `Text`, `Number`, `Date`, `Boolean` or `Select`) comes from the property type, and the value of each cell is read into that type. `Sku` is a `string`, so the cell text is the value. `Available` is a `bool`, `Launch` a date and `WeightKg` a number. A nullable property (`DateOnly?`, `double?`) stores `null` for an empty cell and makes the column optional, while a property that cannot hold `null` (`bool`, `int`, an enum) makes its column required unless you give it a `Default`, because an empty cell cannot be stored in it. `ToTyped(row)` gives the `SpreadsheetRow<Product>` of a row, whose `Value` is the filled `Product`; `row.Cells` stays the text of each cell.
 
 What happens for each row of that file:
 
@@ -66,9 +67,27 @@ What happens for each row of that file:
 
 A timeout costs the full timeout, so a hostile file of 50,000 cells could still cost 50,000 times 100 ms. A circuit breaker prevents that: after `SpreadsheetSchema.RuleTimeoutLimit` timeouts (3 by default, zero or less turns it off) the importer stops evaluating that rule for the rest of the read and lists it once in `importer.DisabledRules` (column key, rule code, timeouts). The component shows one notice naming the column and the rule. The values after the rule stopped are not waved through: each gets the same "could not be checked in time" issue, at the severity of the rule (blocking for the default), without running the regex, so a hostile file cannot make its later values importable. Reading the file again (a new file, sheet, header row or column choice) starts the count again.
 
+A rule whose code throws is stopped the same way. `DisabledRules` tells the two apart: each `SpreadsheetDisabledRule` has a `Reason`, `SpreadsheetDisabledReason.Timeouts` or `Failures`.
+
+Several schemas can share columns and rules. The schema builder is a `SpreadsheetSchemaBuilder<TRow>` and the column builder a `SpreadsheetColumnBuilder<TRow, TValue>`, so a method of your own is a setting like the built-in ones:
+
+```csharp
+public static class CatalogRules
+{
+    public static SpreadsheetColumnBuilder<TRow, string> ProductCode<TRow>(this SpreadsheetColumnBuilder<TRow, string> column) where TRow : class =>
+        column.Label("SKU").Required().Rule(SpreadsheetRule.Pattern("^[A-Z]{2}-[0-9]{3}$", "Use the form AB-123"));
+
+    public static void Limits<TRow>(this SpreadsheetSchemaBuilder<TRow> schema) where TRow : class
+    {
+        schema.MaxRows = 10_000;
+        schema.BatchSize = 200;
+    }
+}
+```
+
 Three details are easy to miss. A rule only runs on a non-empty value that parsed, and it is typed like the column: `Pattern` and `Email` are `SpreadsheetRule<string?>` rules for text columns, and `Min`, `Max` and `Between` take the number type of the column (`Max(30d)` for a `double`, `Max(30m)` for a `decimal`, `Min(0)` for an `int`). A nullable column takes the rule of its underlying type, so `Min(0)` fits an `int?`. And `Default` sets the value used for an empty cell, which for a nullable column may be `null` on purpose (`Default(null)`).
 
-The built-in boolean values are `yes`, `y`, `oui`, `o`, `true`, `vrai`, `x`, `1` and `no`, `n`, `non`, `false`, `faux`, `0`. For anything else, give the column a `Parser`: it receives the cell text and returns `SpreadsheetParseResult<T>.Ok(value)` or `SpreadsheetParseResult<T>.Fail("message")`, and an exception becomes the generic `row.failed` error on the cell (the exception goes to the logger, never to the uploader). A parser also lets a column have a type the library does not read by itself, such as a `Guid`:
+The built-in boolean values are `yes`, `y`, `oui`, `o`, `true`, `vrai`, `x`, `1` and `no`, `n`, `non`, `false`, `faux`, `0`. For anything else, give the column a `Parser`: it is a `SpreadsheetParser<T>`, a function that receives the cell text and returns `SpreadsheetParseResult<T>.Ok(value)` or `SpreadsheetParseResult<T>.Fail("message")`, and an exception becomes the generic `row.failed` error on the cell (the exception goes to the logger, never to the uploader). A parser also lets a column have a type the library does not read by itself, such as a `Guid`:
 
 ```csharp
 s.Column(r => r.Token, c => c.Parser(text =>
@@ -423,7 +442,7 @@ Console.WriteLine(next.SavedMappingApplied);            // true: the columns are
 
 A header that appears several times in the file (two `Date` columns) is stored by occurrence: `Columns` holds the first one and `RepeatedColumns` the others (`"2:date"` is the second column headed `date`), so a re-applied profile sends each occurrence to its own column. A stored profile is untrusted input: null keys and values, unknown columns, a `Map` answer that is not one of the column's options, a `Create` answer for a column that cannot create options and an undefined action are skipped without an exception.
 
-The profile is applied whenever a file is loaded, or the user picks another sheet or header row, and every header it maps is present in the file (compared like column matching: case, accents and a trailing `*` ignored, any order, extra file columns allowed). It also helps to find the header row: a row whose headers the profile maps counts as a header row, so a renamed header under a banner is found. A file that does not match is read as usual, and the user can still change any choice, which wins over the profile. A profile made for another `SpreadsheetSchema.Key`, or of another `Version`, is never applied. `KlySpreadsheetImport` says "Your saved column mapping was applied" when it was. Use `ApplyMappingProfile(profile)` to apply one yourself and read what it did, and `MatchesMappingProfile(profile)` to test a file without applying anything.
+The profile is applied whenever a file is loaded, or the user picks another sheet or header row, and every header it maps is present in the file (compared like column matching: case, accents and a trailing `*` ignored, any order, extra file columns allowed). It also helps to find the header row: a row whose headers the profile maps counts as a header row, so a renamed header under a banner is found. A file that does not match is read as usual, and the user can still change any choice, which wins over the profile. A profile made for another `SpreadsheetSchema.Key`, or of another `Version`, is never applied. `KlySpreadsheetImport` says "Your saved column mapping was applied" when it was. Use `ApplyMappingProfile(profile)` to apply one yourself and read what it did (its `SpreadsheetMappingApplyResult` counts the columns and the answers it applied), and `MatchesMappingProfile(profile)` to test a file without applying anything.
 
 **Knowing when to store it.** `KlySpreadsheetImport` has an `OnMappingProfileChanged` callback (`EventCallback<SpreadsheetMappingProfile>`) that receives the current profile each time the user maps a column, declares one absent, undoes a choice or answers a value question. Persist it there and give it back through `SavedMapping` next time:
 
@@ -458,7 +477,7 @@ builder.Services.AddKlyrooSpreadsheet(s => s
     .Texts("en", t => t with { StepReview = "Check" }));
 ```
 
-A change to `"fr"` also applies to `fr-CA` and the other locales that resolve to it, and a locale you add (`KlyLocales.Extend(KlyLocales.En, code: "en-AU", ...)`) starts from the set its code resolves to. The texts become read-only once a component has resolved one, so change them before the app renders. `SpreadsheetTexts` documents every text; build a variant with a `with` expression.
+A change to `"fr"` also applies to `fr-CA` and the other locales that resolve to it, and a locale you add (`KlyLocales.Extend(KlyLocales.En, code: "en-AU", ...)`) starts from the set its code resolves to. The `s` of that call is the `KlyrooSpreadsheetOptions`. The texts become read-only once a component has resolved one, so change them before the app renders. `SpreadsheetTexts` documents every text; build a variant with a `with` expression.
 
 **Issue messages are resolved by code.** The importer raises issues with an English `Message` and, for the messages the library writes, the values in `Args`. The component shows `texts.ResolveIssue(issue)`: the message of the locale for codes such as `required`, `number`, `boolean`, `date`, `value.unknown`, `value.not-found`, `value.skipped`, `row.duplicate`, `row.exists`, `pattern`, and for the default messages of `SpreadsheetRule.Email`, `Pattern`, `Min`, `Max` and `Between`. A message you wrote is never replaced: a rule built with your own `message`, the issues of `ValidateRow` and `ValidateRowsAsync`, a `Parser` failure and a server rejection have no `Args` and show as they are. In your own UI, call the same method:
 
@@ -499,7 +518,7 @@ var schema = SpreadsheetSchema.For<PriceRow>(s =>
 
 `Excel` rounds the numbers that are not whole to 15 significant digits, the precision Excel shows and calculates with. Whole numbers keep every digit (a 16-digit identifier is not rounded), and dates, text and delimited files are not changed. The default, `Exact`, keeps every digit, so a value that needs 16 or 17 digits is not altered behind your back. Headless readers take the same choice: `SpreadsheetXlsxReader.Read(stream, name, SpreadsheetNumberPrecision.Excel)` and `SpreadsheetXlsReader.Read(...)`.
 
-For another format, build a `SpreadsheetWorkbook` yourself and call `LoadWorkbook`. `RowNumbers` holds the row number of each entry of `Rows` in the original sheet, which is what the review shows to users and what `ForcedHeaderRow` refers to.
+For another format, build a `SpreadsheetWorkbook` yourself, with a `SpreadsheetSheet` per sheet, and call `LoadWorkbook`. `RowNumbers` holds the row number of each entry of `Rows` in the original sheet, which is what the review shows to users and what `ForcedHeaderRow` refers to.
 
 ## Let users paste rows in Blazor
 
@@ -640,6 +659,92 @@ The wizard offers both. The file step has a Download a template button, and the 
 ```
 
 `ExportTemplateCsv` writes a header row and an example row (`Example` of each column) for every column that is not computed with `From`. `ExportInvalidRowsCsv` lists the rows that are invalid and not discarded, with an `Issues` column. Both start with a byte order mark so Excel opens them as UTF-8, double the quotes inside a cell, and guard against CSV injection: a text that starts with `=`, `@`, a tab or a carriage return, or with `+` or `-` when it is not a plain number (`-12,50` stays a number), gets an apostrophe in front, in headers, examples, cells and the issues column, so a spreadsheet application shows it as text instead of running it. A user who fixes the file and imports it again will find the apostrophe on those cells. The invalid rows export has one column per schema column, in schema order, headed by the file header it was read from, so the user can fix the cells and import the file again.
+
+## Build your own import screen
+
+Goal: draw the import yourself, for example inside a page that already has its own steps, and keep the engine.
+
+`KlySpreadsheetImport` only draws what the `SpreadsheetImporter` holds, so a screen of yours reads the same properties and calls the same methods. This one shows the steps, the columns, the rows of the current page and the import button:
+
+```razor
+@using Klyroo.Spreadsheet
+@implements IDisposable
+
+<ol>
+    @foreach (SpreadsheetStepStatus step in Importer.GetSteps().Where(s => !s.Skipped))
+    {
+        <li aria-current="@(step.State == "current" ? "step" : null)">@step.Label @(step.Blockers > 0 ? $"({step.Blockers} to fix)" : null)</li>
+    }
+</ol>
+
+@foreach (SpreadsheetFieldState field in Importer.Fields)
+{
+    <p>
+        @field.Column.EffectiveLabel: @Describe(field)
+        @if (field.Suggestion is { } suggestion)
+        {
+            <button type="button" @onclick="() => Importer.AssignColumn(field.Column.Key, suggestion.HeaderIndex)">Use @suggestion.HeaderText</button>
+        }
+    </p>
+}
+
+<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.All)">All</button>
+<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Invalid)">To fix (@Importer.InvalidRows.Count)</button>
+<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Discarded)">Left out (@Importer.DiscardedRows.Count)</button>
+
+<table>
+    @foreach (SpreadsheetRow row in Importer.ReviewPageRows)
+    {
+        <tr>
+            <th scope="row">@row.RowNumber</th>
+            @foreach (var column in Importer.Schema.Columns)
+            {
+                <td>@row.Cells[column.Key].DisplayText</td>
+            }
+            <td>@Describe(row)</td>
+        </tr>
+    }
+</table>
+
+<button type="button" disabled="@(!Importer.CanSubmit)" @onclick="() => Importer.SubmitAsync()">Import @Importer.PendingRows.Count rows</button>
+
+@code {
+    [Parameter, EditorRequired] public SpreadsheetImporter Importer { get; set; } = default!;
+
+    protected override void OnInitialized() => Importer.Changed += Refresh;
+
+    public void Dispose() => Importer.Changed -= Refresh;
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private static string Describe(SpreadsheetFieldState field) => field.Status switch
+    {
+        SpreadsheetColumnStatus.Matched => $"column {field.HeaderText}",
+        SpreadsheetColumnStatus.Default => "not in the file, the default is used",
+        SpreadsheetColumnStatus.Missing => "not in the file, choose a column",
+        _ => "not in the file",
+    };
+
+    private static string Describe(SpreadsheetRow row) => row.Status switch
+    {
+        SpreadsheetRowStatus.Discarded => row.DiscardReason switch
+        {
+            SpreadsheetDiscardReason.Limit => "over the row limit",
+            SpreadsheetDiscardReason.Duplicate => "a duplicate",
+            SpreadsheetDiscardReason.Existing => "already stored",
+            SpreadsheetDiscardReason.Value => "left out with its value",
+            _ => "left out by you",
+        },
+        SpreadsheetRowStatus.Blocking or SpreadsheetRowStatus.Warning => string.Join(", ", row.Issues.Select(i => i.Message)),
+        _ => row.Mode == SpreadsheetRowMode.Update ? "updates a record" : "new",
+    };
+}
+```
+
+- **Columns**: a `SpreadsheetFieldState` says how a column of the schema relates to the file. A `SpreadsheetColumnSuggestion` comes only with a missing column, and is applied only when you call `AssignColumn`. `IgnoreColumn` declares that the file does not have a column. `field.Column` is the `SpreadsheetColumnSchema` you declared, with its label, description, group and options (a `SpreadsheetColumn<TRow, TValue>` when you need its typed default).
+- **Rows**: `SetReviewTab`, `SetReviewLevel` (`SpreadsheetReviewLevel.Blocking` or `Warnings`) and the search filter `ReviewPageRows`, which holds one page, so a long file stays quick to draw.
+- **Server checks**: while `ValidationStatus` is `SpreadsheetValidationStatus.Running`, show that the rows are being checked and offer `CancelValidation()`. On `Error`, `ValidationError` holds the message when there is one for the user.
+- **Messages**: `Issue.Message` is English. Call `ResolveIssue` of a `SpreadsheetTexts` for the language of the user, see [Translate the wizard and its messages](#translate-the-wizard-and-its-messages).
 
 ## Test an import
 
