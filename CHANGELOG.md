@@ -11,6 +11,10 @@ All notable changes to this project are documented in this file. The format foll
 - Guides to build an import screen of your own and to share column rules between schemas.
 - `examples/HeadlessSpreadsheetExample` is a complete scenario: a file read into typed rows, a corrected cell, batches and the retry of a refused row, without a page. CI publishes it with NativeAOT, with the whole library, and runs it, and the getting started guide points to it.
 
+### Changed
+
+- `Klyroo.Spreadsheet.Maui` declares Mac Catalyst 17 as its minimum instead of 15: the current .NET tools refuse to build an app for an older one. iOS stays at 15.
+
 ## [0.1.0-preview.4]
 
 ### Added
