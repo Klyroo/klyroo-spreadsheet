@@ -178,6 +178,7 @@ When a component shows but does nothing, look at the log of the app first: in De
 
 ## Next steps
 
+- A complete program to run from a clone of the repository, `dotnet run --project examples/HeadlessSpreadsheetExample`: [`HeadlessSpreadsheetExample`](https://github.com/Klyroo/klyroo-spreadsheet/tree/main/examples/HeadlessSpreadsheetExample) shows a file read into typed rows, a corrected cell, batches and the retry of a refused row, without a page.
 - [Guides](guides.md): header detection, unknown values, existing records, batches, Excel files and tests.
 - [Concepts](concepts.md): how the importer turns a file into rows, and how the two packages relate.
 - [Platforms](platforms.md): render modes, .NET MAUI and NativeAOT.
