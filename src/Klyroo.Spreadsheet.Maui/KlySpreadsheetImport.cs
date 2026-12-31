@@ -324,13 +324,13 @@ public class KlySpreadsheetImport : Border
         {
             right.Add(SheetUi.Button(texts.Cancel, KlyButtonVariant.Outline, KlyColor.Neutral, importer.CancelSubmit, KlySize.Md));
         }
-        else if (importer.SubmitStatus != SpreadsheetSubmitStatus.Done && (importer.PendingRows.Count > 0 || importer.SubmitStatus != SpreadsheetSubmitStatus.Idle))
+        else if (importer.SubmitStatus != SpreadsheetSubmitStatus.Done && (importer.PendingCount > 0 || importer.SubmitStatus != SpreadsheetSubmitStatus.Idle))
         {
             var label = importer.SubmitStatus switch
             {
                 SpreadsheetSubmitStatus.Error => texts.TryAgain,
                 SpreadsheetSubmitStatus.Cancelled => texts.ResumeImport,
-                _ => texts.ImportRows(importer.PendingRows.Count),
+                _ => texts.ImportRows(importer.PendingCount),
             };
             var submit = SheetUi.Button(label, KlyButtonVariant.Solid, KlyColor.Primary, () => _ = importer.SubmitAsync(), KlySize.Md);
             submit.IsEnabled = importer.CanSubmit;
@@ -356,7 +356,7 @@ public class KlySpreadsheetImport : Border
         if (stepKey == "file" && !importer.FileLoaded) return SheetUi.Text(texts.ChooseFileToContinue, 12, KlyMauiTheme.TextMuted);
         if (stepKey == "columns" && importer.MissingFields.Count > 0) return SheetUi.Text(texts.RequiredColumnsMissing(importer.MissingFields.Count), 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.Bold);
         if (stepKey == "values" && importer.OpenQuestions.Count > 0) return SheetUi.Text(texts.ValuesToChoose(importer.OpenQuestions.Count), 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.Bold);
-        if (stepKey == "review" && importer.InvalidRows.Count > 0) return SheetUi.Text(texts.RowsWithErrorsLeftOut(importer.InvalidRows.Count), 12, SheetUi.TextOf(KlyColor.Warning));
+        if (stepKey == "review" && importer.InvalidCount > 0) return SheetUi.Text(texts.RowsWithErrorsLeftOut(importer.InvalidCount), 12, SheetUi.TextOf(KlyColor.Warning));
         return null;
     }
 
@@ -385,7 +385,7 @@ public class KlySpreadsheetImport : Border
                     return importer.SubmitError is { Length: > 0 } error ? $"{texts.ImportFailed}. {error}" : texts.ImportFailed;
             }
             if (importer.CurrentStepKey != "review") return "";
-            var counts = texts.LiveReview(importer.ImportableRows.Count, importer.InvalidRows.Count, importer.DiscardedRows.Count);
+            var counts = texts.LiveReview(importer.ImportableCount, importer.InvalidCount, importer.DiscardedCount);
             return importer.HasAsyncChecks && importer.ValidationStatus == SpreadsheetValidationStatus.Running ? $"{texts.CheckingRows} {counts}" : counts;
         }
     }

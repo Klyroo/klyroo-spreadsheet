@@ -165,7 +165,7 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
         badge.MinimumWidthRequest = 40;
         badge.VerticalOptions = LayoutOptions.Center;
         var name = SheetUi.Text(importer.FileName, 14, KlyMauiTheme.TextHighlighted, FontAttributes.Bold, LineBreakMode.TailTruncation);
-        var summary = SheetUi.Text(texts.FileSummary(importer.AllRows.Count, importer.Sheets.Count, importer.HeaderRowNumber), 12, KlyMauiTheme.TextMuted);
+        var summary = SheetUi.Text(texts.FileSummary(importer.RowCount, importer.Sheets.Count, importer.HeaderRowNumber), 12, KlyMauiTheme.TextMuted);
         var replace = SheetUi.Button(texts.Replace, KlyButtonVariant.Outline, KlyColor.Neutral, _owner.ReplaceFile);
         ReplaceButton = replace;
 

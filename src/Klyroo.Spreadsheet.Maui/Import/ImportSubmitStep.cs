@@ -54,10 +54,10 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
             return item;
         }
         var grid = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
-        grid.Add(Item(texts.SummaryToImport, importer.ImportableRows.Count, KlyMauiTheme.TextHighlighted));
-        grid.Add(Item(texts.SummaryInvalid, importer.InvalidRows.Count, SheetUi.TextOf(KlyColor.Error)));
-        grid.Add(Item(texts.SummaryLeftOut, importer.DiscardedRows.Count, KlyMauiTheme.TextMuted));
-        grid.Add(Item(texts.SummaryEdited, importer.AllRows.Count(r => r.Edited), KlyMauiTheme.TextHighlighted));
+        grid.Add(Item(texts.SummaryToImport, importer.ImportableCount, KlyMauiTheme.TextHighlighted));
+        grid.Add(Item(texts.SummaryInvalid, importer.InvalidCount, SheetUi.TextOf(KlyColor.Error)));
+        grid.Add(Item(texts.SummaryLeftOut, importer.DiscardedCount, KlyMauiTheme.TextMuted));
+        grid.Add(Item(texts.SummaryEdited, importer.EditedCount, KlyMauiTheme.TextHighlighted));
         SummaryValues = values;
         Children.Add(SheetUi.Card(grid, 16));
     }

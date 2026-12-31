@@ -79,9 +79,9 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         BuildStats(importer, texts);
         BuildToolbar(importer, texts);
 
-        if (importer.InvalidRows.Count > 0)
+        if (importer.InvalidCount > 0)
         {
-            var download = SheetUi.Button(texts.DownloadInvalidRows(importer.InvalidRows.Count), KlyButtonVariant.Outline, KlyColor.Neutral, () => _ = _owner.DownloadInvalidRowsAsync());
+            var download = SheetUi.Button(texts.DownloadInvalidRows(importer.InvalidCount), KlyButtonVariant.Outline, KlyColor.Neutral, () => _ = _owner.DownloadInvalidRowsAsync());
             download.HorizontalOptions = LayoutOptions.Start;
             InvalidDownload = download;
             Children.Add(download);
@@ -133,9 +133,9 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             SemanticProperties.SetDescription(tile, $"{value} {label}");
             return tile;
         }
-        tiles.Add(Tile(importer.ImportableRows.Count, SheetUi.TextOf(KlyColor.Success), texts.RowsToImport, out var importable));
-        tiles.Add(Tile(importer.InvalidRows.Count, importer.InvalidRows.Count > 0 ? SheetUi.TextOf(KlyColor.Error) : KlyMauiTheme.TextHighlighted, texts.RowsWithErrors, out var invalid));
-        tiles.Add(Tile(importer.DiscardedRows.Count, KlyMauiTheme.TextHighlighted, texts.RowsLeftOut, out var discarded));
+        tiles.Add(Tile(importer.ImportableCount, SheetUi.TextOf(KlyColor.Success), texts.RowsToImport, out var importable));
+        tiles.Add(Tile(importer.InvalidCount, importer.InvalidCount > 0 ? SheetUi.TextOf(KlyColor.Error) : KlyMauiTheme.TextHighlighted, texts.RowsWithErrors, out var invalid));
+        tiles.Add(Tile(importer.DiscardedCount, KlyMauiTheme.TextHighlighted, texts.RowsLeftOut, out var discarded));
         ImportableCount = importable;
         InvalidCount = invalid;
         DiscardedCount = discarded;
@@ -152,10 +152,10 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             var active = importer.ReviewTab == tab;
             var label = tab switch
             {
-                SpreadsheetReviewTab.Importable => texts.TabImportable(importer.ImportableRows.Count),
-                SpreadsheetReviewTab.Invalid => texts.TabInvalid(importer.InvalidRows.Count),
-                SpreadsheetReviewTab.Discarded => texts.TabDiscarded(importer.DiscardedRows.Count),
-                _ => texts.TabAll(importer.AllRows.Count),
+                SpreadsheetReviewTab.Importable => texts.TabImportable(importer.ImportableCount),
+                SpreadsheetReviewTab.Invalid => texts.TabInvalid(importer.InvalidCount),
+                SpreadsheetReviewTab.Discarded => texts.TabDiscarded(importer.DiscardedCount),
+                _ => texts.TabAll(importer.RowCount),
             };
             var chip = new Border { StrokeThickness = 0, Padding = new Thickness(10, 0), MinimumHeightRequest = 40, Margin = new Thickness(0, 0, 4, 4), Content = SheetUi.Text(label, 12, active ? KlyMauiTheme.TextHighlighted : KlyMauiTheme.TextMuted, FontAttributes.Bold, LineBreakMode.NoWrap) };
             chip.SetRadius(KlyMauiTheme.RadiusOf(1));
@@ -328,7 +328,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
 
         var stack = new VerticalStackLayout { Spacing = 0 };
         stack.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, HorizontalScrollBarVisibility = ScrollBarVisibility.Never, Content = grid });
-        if (importer.VisibleReviewRows.Count == 0)
+        if (importer.VisibleReviewRowCount == 0)
         {
             var empty = SheetUi.Text(texts.NoRows, 12, KlyMauiTheme.TextMuted);
             empty.HorizontalTextAlignment = TextAlignment.Center;
@@ -442,7 +442,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
 
     private View BuildPager(SpreadsheetImporter importer, SpreadsheetTexts texts)
     {
-        var total = importer.VisibleReviewRows.Count;
+        var total = importer.VisibleReviewRowCount;
         var page = importer.ReviewPage;
         var pageCount = importer.ReviewPageCount;
         var from = total == 0 ? 0 : page * importer.ReviewPageSize + 1;
@@ -498,15 +498,10 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     internal static List<(string Filter, string Label, int Count)> IssueKinds(SpreadsheetImporter importer)
     {
         var labels = importer.Fields.ToDictionary(f => f.Column.Key, f => f.Column.EffectiveLabel, StringComparer.Ordinal);
-        return importer.AllRows
-            .SelectMany(r => r.Issues.Select(i => (r.Index, i.Field, i.Code)))
-            .GroupBy(x => (x.Field, x.Code))
-            .Select(g => (
-                Filter: $"{g.Key.Field}|{g.Key.Code}",
-                Label: $"{(g.Key.Field is { } f && labels.TryGetValue(f, out var l) ? l : g.Key.Field ?? "Row")}: {g.Key.Code}",
-                Count: g.Select(x => x.Index).Distinct().Count()))
-            .OrderByDescending(x => x.Count)
-            .ToList();
+        return [.. importer.IssueSummary.Select(s => (
+            s.FilterKey,
+            $"{(s.Field is { } f && labels.TryGetValue(f, out var l) ? l : s.Field ?? "Row")}: {s.Code}",
+            s.RowCount))];
     }
 
     /// <summary>The label of the column an issue belongs to, or the text for an issue of the whole row.</summary>

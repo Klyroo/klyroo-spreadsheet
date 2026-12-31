@@ -1086,27 +1086,32 @@ public abstract partial class SpreadsheetImporter
     /// <summary>The number of pages of <see cref="VisibleReviewRows"/> at <see cref="ReviewPageSize"/>. At least 1, so an empty table still has a first page.</summary>
     public int ReviewPageCount => Math.Max(1, (VisibleReviewRowCount + ReviewPageSize - 1) / ReviewPageSize);
 
-    /// <summary>The rows of the current page of <see cref="VisibleReviewRows"/>. A table renders this list, so a file of tens of thousands of rows renders one page of rows only.</summary>
+    /// <summary>The rows of the current page of <see cref="VisibleReviewRows"/>. A table renders this list, so a file of tens of thousands of rows renders one page of rows only. The list is the same instance until a row, a filter or the page changes.</summary>
     public IReadOnlyList<SpreadsheetRow> ReviewPageRows
     {
         get
         {
-            if (ReviewTab == SpreadsheetReviewTab.All && !HasSecondaryReviewFilters)
+            var page = ReviewPage;
+            if (_pageCache.List is null || _pageCache.Rows != _rowsVersion || _pageCache.View != _viewVersion || _pageCache.Page != page || _pageCache.Size != ReviewPageSize)
             {
-                var startAll = ReviewPage * ReviewPageSize;
-                if (startAll >= _rowArr.Length) return [];
-                var lenAll = Math.Min(ReviewPageSize, _rowArr.Length - startAll);
-                var slice = new SpreadsheetRow[lenAll];
-                Array.Copy(_rowArr, startAll, slice, 0, lenAll);
-                return slice;
+                _pageCache = (_rowsVersion, _viewVersion, page, ReviewPageSize, BuildReviewPage(page * ReviewPageSize));
             }
-
-            var visible = VisibleReviewRows;
-            var start = ReviewPage * ReviewPageSize;
-            if (start >= visible.Count) return [];
-            var length = Math.Min(ReviewPageSize, visible.Count - start);
-            return visible is SpreadsheetRow[] array ? new ArraySegment<SpreadsheetRow>(array, start, length) : visible.Skip(start).Take(length).ToArray();
+            return _pageCache.List;
         }
+    }
+
+    private IReadOnlyList<SpreadsheetRow> BuildReviewPage(int start)
+    {
+        // Without a filter the page is copied from the rows themselves: asking for the list of all rows would make the next edit copy it.
+        if (ReviewTab == SpreadsheetReviewTab.All && !HasSecondaryReviewFilters)
+        {
+            return start >= _rowArr.Length ? [] : _rowArr.AsSpan(start, Math.Min(ReviewPageSize, _rowArr.Length - start)).ToArray();
+        }
+
+        var visible = VisibleReviewRows;
+        if (start >= visible.Count) return [];
+        var length = Math.Min(ReviewPageSize, visible.Count - start);
+        return visible is SpreadsheetRow[] array ? new ArraySegment<SpreadsheetRow>(array, start, length) : visible.Skip(start).Take(length).ToArray();
     }
 
     /// <summary>Shows another page of the review rows. The number is clamped to the pages that exist.</summary>

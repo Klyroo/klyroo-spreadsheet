@@ -29,6 +29,21 @@ public abstract partial class SpreadsheetImporter
         }
     }
 
+    /// <summary>The number of rows the next <see cref="SubmitAsync"/> sends (equals <c>PendingRows.Count</c>), counted without building the list.</summary>
+    public int PendingCount
+    {
+        get
+        {
+            if (_accepted.Count == 0) return ImportableCount;
+            var count = 0;
+            foreach (var row in _rowArr)
+            {
+                if (row.Importable && !_accepted.Contains(row.Index)) count++;
+            }
+            return count;
+        }
+    }
+
     /// <summary>
     /// Sends every importable row that was not accepted yet to the schema's submit callback in batches of
     /// <see cref="SpreadsheetSchema.BatchSize"/>. It first calls the column's create-option callback once for each value

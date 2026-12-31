@@ -22,6 +22,9 @@ public abstract partial class SpreadsheetImporter
         public required bool Edited { get; init; }
         public required UnknownEntry[] Unknown { get; init; }
         public required string? DuplicateKey { get; init; }
+
+        // The text of the row key, kept once asked for: see RowKeyText.
+        public string? KeyText { get; set; }
     }
 
     // A plain struct, not a record struct: nothing compares, prints or deconstructs these, and a record would add ten members to the assembly for each.
@@ -65,6 +68,7 @@ public abstract partial class SpreadsheetImporter
     private (int Version, IReadOnlyList<SpreadsheetRow> Rows) _invalidCache;
     private (int Version, IReadOnlyList<SpreadsheetRow> Rows) _discardedCache;
     private (int Rows, int View, IReadOnlyList<SpreadsheetRow> List) _visibleCache;
+    private (int Rows, int View, int Page, int Size, IReadOnlyList<SpreadsheetRow> List) _pageCache;
 
     private static IReadOnlyList<SpreadsheetRow> Cached(ref (int Version, IReadOnlyList<SpreadsheetRow> Rows) cache, int version, Func<IReadOnlyList<SpreadsheetRow>> build)
     {
@@ -860,9 +864,7 @@ public abstract partial class SpreadsheetImporter
 
         var mode = SpreadsheetRowMode.Create;
         var existingDiscard = false;
-        if (Schema.RowKeyIndex >= 0
-            && KeyText(pr.Values[Schema.RowKeyIndex]) is { Length: > 0 } keyStr
-            && IsExistingKey(keyStr))
+        if (RowKeyText(pr) is { Length: > 0 } keyStr && IsExistingKey(keyStr))
         {
             if (Schema.ExistingAction == SpreadsheetExistingAction.Update)
             {
@@ -921,6 +923,9 @@ public abstract partial class SpreadsheetImporter
 
     // The key of a row as text, the same for the duplicate check, the existing-record check and the lookup: invariant, so a number or a date key does not depend on the culture.
     private static string KeyText(object? value) => SpreadsheetValueConverter.KeyText(value);
+
+    // The key an existing record is looked up by, or null without a row key.
+    private string? RowKeyText(ParsedRow row) => Schema.RowKeyIndex < 0 ? null : row.KeyText ??= KeyText(row.Values[Schema.RowKeyIndex]);
 
     private bool IsExistingKey(string key)
     {
