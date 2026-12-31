@@ -4,7 +4,7 @@
 
 ## Klyroo.Spreadsheet.Core
 
-Static classes and extensions (3) · Classes (11) · Records (23) · Structs (1) · Enums (20) · Delegates (1)
+Static classes and extensions (4) · Classes (11) · Records (26) · Structs (1) · Enums (22) · Delegates (1)
 
 ### Static classes and extensions
 
@@ -26,6 +26,32 @@ Settings that exist only for some column value types.
 | `static DecimalSeparator<TRow, TValue>(SpreadsheetColumnBuilder<TRow, TValue?> builder, char separator)` | `SpreadsheetColumnBuilder<TRow, TValue?>` | Sets the decimal mark of a nullable number column, `.` or `,`. |
 | `static Options<TRow, TValue>(SpreadsheetColumnBuilder<TRow, TValue?> builder, IEnumerable<SpreadsheetOption<TValue>> options)` | `SpreadsheetColumnBuilder<TRow, TValue?>` | Makes a nullable column a select with these allowed values. |
 | `static Rule<TRow, TValue>(SpreadsheetColumnBuilder<TRow, TValue?> builder, SpreadsheetRule<TValue> rule)` | `SpreadsheetColumnBuilder<TRow, TValue?>` | Adds a rule to a nullable column. The rule is typed like the underlying value because it only runs on a cell that holds one. |
+
+#### `SpreadsheetIssueLocales`
+
+`Klyroo.Spreadsheet` · service
+
+The messages of the issues the library writes, in the languages of Klyroo.UI. The Blazor and the native wizard both take them from here, and an app without either (an API that answers with the errors of a file) can use them too. The other texts of a wizard are in its own package.
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `static Ar` | `SpreadsheetIssueTexts` | العربية (ar). Needs review. |
+| `static De` | `SpreadsheetIssueTexts` | Deutsch (de). Reviewed. |
+| `static En` | `SpreadsheetIssueTexts` | English. |
+| `static Es` | `SpreadsheetIssueTexts` | Español (es). Needs review. |
+| `static Fr` | `SpreadsheetIssueTexts` | Français (fr). Reviewed. |
+| `static It` | `SpreadsheetIssueTexts` | Italiano (it). Needs review. |
+| `static Ja` | `SpreadsheetIssueTexts` | 日本語 (ja). Needs review. |
+| `static Nl` | `SpreadsheetIssueTexts` | Nederlands (nl). Needs review. |
+| `static Pt` | `SpreadsheetIssueTexts` | Português (pt). Needs review. |
+| `static PtBr` | `SpreadsheetIssueTexts` | Português do Brasil (pt-BR). Needs review. |
+| `static Ru` | `SpreadsheetIssueTexts` | Русский (ru). Needs review. |
+| `static Tables` | `IReadOnlyDictionary<string, SpreadsheetIssueTexts>` | Every set by locale code: the codes of the locales of Klyroo.UI. |
+| `static ZhCn` | `SpreadsheetIssueTexts` | 简体中文 (zh-Hans). Needs review. |
+
+| Method | Returns | Description |
+| :--- | :--- | :--- |
+| `static Resolve(CultureInfo? culture = null)` | `SpreadsheetIssueTexts` | The set of a culture: the set of its code ("pt-BR"), else of its parent languages ("zh-CN" gets "zh-Hans", "pt-PT" gets "pt"), else English. |
 
 #### `SpreadsheetXlsReader`
 
@@ -176,12 +202,14 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `InvalidCount` | `int` | The number of non-discarded rows with at least one error (equals `InvalidRows.Count`), maintained incrementally in O(1). |
 | `InvalidRows` | `IReadOnlyList<SpreadsheetRow>` | The rows with at least one error that are not discarded. The list is cached until a row changes. |
 | `IssueSummary` | `IReadOnlyList<SpreadsheetIssueSummary>` | Aggregated counts of distinct rows per issue (`SpreadsheetRowIssue.Field` and `SpreadsheetRowIssue.Code`), ordered by descending row count. Maintained incrementally as rows change. |
+| `LastSubmitReport` | `SpreadsheetSubmitReport?` | What the last submit did, batch by batch: what `SpreadsheetImporter.SubmitAsync` returned, for code that did not call it (the component does). `null` before the first submit, while one is running, and after a new file or `SpreadsheetImporter.ResetSubmit`. |
 | `LimitedRowCount` | `int` | The number of rows left out because they are past `SpreadsheetImporter.EffectiveMaxRows`. |
 | `Logger` (get, set) | `ILogger?` | Where the importer reports the exceptions your callbacks throw (the row factory, a property setter, a rule predicate or `ValidateRow`). The uploader never sees the text of such an exception, only a generic `row.failed` issue, so this is the one place it goes. One warning per rule, or one for the row callbacks, is written at the end of each read or edit, with the number of rows it failed on and the first exception. `null` (the default) reports nothing. |
 | `MappingLocked` | `bool` | `true` while a submit runs or once some rows were accepted: the column mapping, the sheet, the header row and the answers to value questions are then fixed, because the accepted rows were sent as they were read. Methods that would change them do nothing. `SpreadsheetImporter.ResetSubmit` (or loading another file) unlocks them. |
 | `MissingFields` | `IReadOnlyList<SpreadsheetFieldState>` | The fields with status `SpreadsheetColumnStatus.Missing`. Submission is blocked while this is not empty. |
 | `NeedsAsyncValidation` | `bool` | `true` when async checks are defined, a file is loaded, rows changed since they last completed, and no check is running or has failed (a failed run is repeated by `SpreadsheetImporter.ValidateAsync` or by `SpreadsheetImporter.SubmitAsync`). `KlySpreadsheetImport` runs the checks itself when this is `true` on the review step. |
 | `OpenQuestions` | `IReadOnlyList<SpreadsheetValueQuestion>` | The questions with no answer yet. Submission is blocked while this is not empty. |
+| `PendingCount` | `int` | The number of rows the next `SpreadsheetImporter.SubmitAsync` sends (equals `PendingRows.Count`), counted without building the list. |
 | `PendingRows` | `IReadOnlyList<SpreadsheetRow>` | The importable rows that no accepted batch has covered: what the next `SpreadsheetImporter.SubmitAsync` sends. |
 | `Questions` | `IReadOnlyList<SpreadsheetValueQuestion>` | Every unknown select value found in the file, answered or not. |
 | `RejectedCount` | `int` | The number of rows the server refused in the last submit and that have not been fixed or retried. |
@@ -189,7 +217,7 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `ReviewLevel` | `SpreadsheetReviewLevel` | The severity filter applied to `SpreadsheetImporter.VisibleReviewRows`. |
 | `ReviewPage` | `int` | The 0-based page `SpreadsheetImporter.ReviewPageRows` returns, kept inside the pages that exist. Changing a review filter goes back to the first page. |
 | `ReviewPageCount` | `int` | The number of pages of `SpreadsheetImporter.VisibleReviewRows` at `SpreadsheetImporter.ReviewPageSize`. At least 1, so an empty table still has a first page. |
-| `ReviewPageRows` | `IReadOnlyList<SpreadsheetRow>` | The rows of the current page of `SpreadsheetImporter.VisibleReviewRows`. A table renders this list, so a file of tens of thousands of rows renders one page of rows only. |
+| `ReviewPageRows` | `IReadOnlyList<SpreadsheetRow>` | The rows of the current page of `SpreadsheetImporter.VisibleReviewRows`. A table renders this list, so a file of tens of thousands of rows renders one page of rows only. The list is the same instance until a row, a filter or the page changes. |
 | `ReviewPageSize` | `int` | The number of rows `SpreadsheetImporter.ReviewPageRows` returns per page. See `SpreadsheetImporter.SetReviewPageSize`. |
 | `ReviewSearch` | `string` | The text searched in the cells of `SpreadsheetImporter.VisibleReviewRows`. Empty for none. |
 | `ReviewTab` | `SpreadsheetReviewTab` | The row subset selected for `SpreadsheetImporter.VisibleReviewRows`. |
@@ -199,7 +227,7 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `Schema` | `SpreadsheetSchema` | The schema this importer was created with. |
 | `SelectedRowIndexes` | `IReadOnlySet<int>` | The indexes of the rows selected in the review table. |
 | `Sheets` | `IReadOnlyList<SpreadsheetSheet>` | The sheets of the loaded file. Empty when nothing is loaded. |
-| `SubmitDone` | `int` | How many rows of the current or last submit have been sent so far. |
+| `SubmitDone` | `int` | How many rows of the current or last submit have been sent so far. Zero after a rollback. |
 | `SubmitError` | `string?` | The message of a `SpreadsheetUserMessageException` thrown by the submit callback, shown as it is, or `null`. It is `null` too after any other exception (the component then shows a generic text, and the exception is logged through `SpreadsheetImporter.Logger`), so check `SpreadsheetImporter.SubmitStatus` for the failure. |
 | `SubmitStatus` | `SpreadsheetSubmitStatus` | The state of the current or last submit. |
 | `SubmitTotal` | `int` | How many rows the current or last submit sends. |
@@ -219,7 +247,7 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `AnswerValue(string fieldKey, string rawValue, SpreadsheetValueAnswer answer)` | `void` | Answers an unknown select value for every row that contains it. A user answer overrides the column's policy. |
 | `ApplyMappingProfile(SpreadsheetMappingProfile profile)` | `SpreadsheetMappingApplyResult` | Applies a profile to the loaded file: maps the file headers it knows to their columns, declares its ignored columns absent, and records its value answers. It overrides earlier manual choices for the columns and answers it names and keeps the others. It does not check `SpreadsheetImporter.MatchesMappingProfile`: headers the file lacks are skipped. |
 | `AssignColumn(string fieldKey, int headerIndex)` | `void` | Maps a file column to a schema column. If another column was manually mapped to the same file column, that mapping is removed. |
-| `CancelSubmit()` | `void` | Asks the running submit to stop before its next batch and cancels the batch in flight. The rows accepted so far stay accepted, and `SpreadsheetImporter.SubmitAsync` resumes with the rest. Does nothing when no submit is running. |
+| `CancelSubmit()` | `void` | Asks the running submit to stop before its next batch and cancels the batch in flight. The rows accepted so far stay accepted, and `SpreadsheetImporter.SubmitAsync` resumes with the rest; with a rollback callback (`SpreadsheetSchema.OnRollbackAsync`), they are removed first, which this method does not cancel. Does nothing when no submit is running. |
 | `CancelValidation()` | `void` | Stops the running `SpreadsheetImporter.ValidateAsync` before its next batch and cancels the callback in flight. Does nothing when no check is running. |
 | `ClearAnswer(string fieldKey, string rawValue)` | `void` | Removes a user answer so the value falls back to the column's policy. |
 | `ClearFile()` | `void` | Unloads the file, clears every user decision and returns the wizard to the `file` step. |
@@ -254,8 +282,9 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `ResetColumn(string fieldKey)` | `void` | Removes a manual choice made by `SpreadsheetImporter.AssignColumn` or `SpreadsheetImporter.IgnoreColumn` so the column is matched by header again. |
 | `ResetSubmit()` | `void` | Forgets what was accepted and rejected, and returns `SpreadsheetImporter.SubmitStatus` to `SpreadsheetSubmitStatus.Idle`, so the next `SpreadsheetImporter.SubmitAsync` sends every importable row again. Does nothing while a submit is running. |
 | `RestoreRows(IEnumerable<int> rowIndexes)` | `void` | Brings back rows discarded with `SpreadsheetImporter.DiscardRows` and clears the selection. Rows left out for another reason stay out. |
-| `RetryRejectedAsync(CancellationToken cancellationToken = default)` | `Task` | Sends again the rows the server rejected, that are still importable. The rejection issues are cleared before the send. Does nothing while a submit is running or when nothing was rejected. |
+| `RetryRejectedAsync(CancellationToken cancellationToken = default)` | `Task<SpreadsheetSubmitReport>` | Sends again the rows the server rejected, that are still importable. The rejection issues are cleared before the send. Does nothing while a submit is running or when nothing was rejected. |
 | `RevertCell(int rowIndex, string fieldKey)` | `void` | Removes an edit made by `SpreadsheetImporter.EditCell` and restores the file text. |
+| `RollbackAsync(CancellationToken cancellationToken = default)` | `Task<SpreadsheetRollbackStatus>` | Removes again every row of `SpreadsheetImporter.AcceptedRowIndexes` through the rollback callback of the schema (`SpreadsheetSchema.OnRollbackAsync`): an Undo of the import, or another try after a rollback that failed. When the callback finishes, the rows count as not imported and `SpreadsheetImporter.SubmitStatus` goes back to `SpreadsheetSubmitStatus.Idle`. When it throws or is cancelled, the rows stay accepted, the status is what it was, and the exception goes to `SpreadsheetImporter.Logger`. Does nothing while a submit is running, when no row is accepted or when the schema has no rollback callback. |
 | `SetHeaderRow(int rowIndex)` | `void` | Chooses a different header row of the current sheet and clears column choices and discards. |
 | `SetReviewIssueFilter(string filter)` | `void` | Filters the review rows to those with an issue on one column, optionally with one code. A non-empty filter switches the Importable and Discarded tabs back to All. |
 | `SetReviewLevel(SpreadsheetReviewLevel level)` | `void` | Filters the review rows by issue severity. A filter other than All switches the Importable and Discarded tabs back to All. |
@@ -264,7 +293,7 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `SetReviewSearch(string search)` | `void` | Filters the review rows to those with a cell containing the text, ignoring case. |
 | `SetReviewTab(SpreadsheetReviewTab tab)` | `void` | Selects the review subset and clears the selection. Choosing Importable or Discarded also resets the severity filter. |
 | `SetSheet(string sheetName)` | `void` | Switches to another sheet of the loaded file, re-detects its header row and clears column choices and discards. Does nothing for an unknown name. |
-| `SubmitAsync(CancellationToken cancellationToken = default)` | `Task` | Sends every importable row that was not accepted yet to the schema's submit callback in batches of `SpreadsheetSchema.BatchSize`. It first calls the column's create-option callback once for each value answered with Create, then runs the async checks of `SpreadsheetImporter.ValidateAsync` when `SpreadsheetImporter.NeedsAsyncValidation` (rows the checks flag with an error are left out of the send and shown as invalid). Rejected rows are kept as errors on their row. Calling it again after a failure or a cancellation resumes: the rows already accepted are not sent twice. An exception from a callback is caught and the status becomes `SpreadsheetSubmitStatus.Error` (`SpreadsheetImporter.SubmitError` holds the text of a `SpreadsheetUserMessageException`, the others go to `SpreadsheetImporter.Logger`); a cancellation the host throws on its own is not caught; a cancellation ends in `SpreadsheetSubmitStatus.Cancelled`. Does nothing while a submit is running or when `SpreadsheetImporter.CanSubmit` is `false`. |
+| `SubmitAsync(CancellationToken cancellationToken = default)` | `Task<SpreadsheetSubmitReport>` | Sends every importable row that was not accepted yet to the schema's submit callback in batches of `SpreadsheetSchema.BatchSize`. It first calls the column's create-option callback once for each value answered with Create, then runs the async checks of `SpreadsheetImporter.ValidateAsync` when `SpreadsheetImporter.NeedsAsyncValidation` (rows the checks flag with an error are left out of the send and shown as invalid). Rejected rows are kept as errors on their row. Calling it again after a failure or a cancellation resumes: the rows already accepted are not sent twice. An exception from a callback is caught and the status becomes `SpreadsheetSubmitStatus.Error` (`SpreadsheetImporter.SubmitError` holds the text of a `SpreadsheetUserMessageException`, the others go to `SpreadsheetImporter.Logger`); a cancellation the host throws on its own is not caught; a cancellation ends in `SpreadsheetSubmitStatus.Cancelled`. When the schema has a rollback callback (`SpreadsheetSchema.OnRollbackAsync`) and the submit stops after saving some batches, that callback runs before the submit ends. Does nothing while a submit is running or when `SpreadsheetImporter.CanSubmit` is `false`. |
 | `ToggleRowSelection(int rowIndex, bool selected)` | `void` | Adds a row to or removes it from the selection. |
 | `ValidateAsync(CancellationToken cancellationToken = default)` | `Task` | Runs the async checks the schema defines, on the rows that were not checked yet: first the existing-records lookup for the row keys that were not looked up (`LookupExistingRecordsAsync`, which sets each row's `SpreadsheetRow.Mode` and applies `SpreadsheetSchema.ExistingAction`), then the batched validation of the rows that are not discarded and have no error (`ValidateRowsAsync`). Editing a row, or changing the column mapping or an answer, makes it unchecked again. Rows already checked are not sent twice, so calling it repeatedly is cheap. An exception is caught and the status becomes `SpreadsheetValidationStatus.Error` (`SpreadsheetImporter.ValidationError` holds the text of a `SpreadsheetUserMessageException`, the others go to `SpreadsheetImporter.Logger`); a cancellation the host throws on its own is not caught; the results of the batches that finished are kept. |
 
@@ -346,6 +375,7 @@ A schema bound to a row type: the columns map to its properties, and the callbac
 | :--- | :--- | :--- |
 | `ExistingRecords` | `IReadOnlyDictionary<string, TRow>?` | Records that already exist, keyed by the row key text (invariant: a `DateOnly` is `yyyy-MM-dd`, a `DateTime` is `yyyy-MM-ddTHH:mm` or with seconds, a `DateTimeOffset` is the same for its UTC instant, and a `Decimal` has no trailing zeros). A row matches when its key text equals a dictionary key under the dictionary's own comparer, with no trimming or case folding applied to the row, so build the dictionary with `StringComparer.OrdinalIgnoreCase` for case-insensitive keys. Needs a row key. |
 | `LookupExistingRecordsAsync` | `Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, TRow>>>?` | Looks up existing records by key on demand, instead of loading them all into `SpreadsheetSchema.ExistingRecords`. It receives the distinct row key texts of the file, `SpreadsheetSchema.LookupBatchSize` at a time, and returns the records found by key (keys it does not return are new). A row matches when its key text equals a returned key under the dictionary's own comparer, like `SpreadsheetSchema.ExistingRecords`. Needs a row key. See `SpreadsheetImporter.ValidateAsync` for when it runs. |
+| `OnRollbackAsync` | `Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task>?` | Removes what a submit saved before it stopped, for an import that is all or nothing. When a batch throws or the submit is cancelled, it receives once the rows that the earlier batches of that submit saved, in row order, before the submit ends. The batch that failed is not among them: its own callback knows what it did, so make that call atomic. Rows saved by an earlier submit are not either. Not set by default: the rows stay saved and the next submit resumes with the rest. When it finishes, the rows count as not imported and the next submit sends them again. When it throws or is cancelled, the importer cannot know what it removed: the rows stay accepted, so they are never saved twice, the exception goes to `SpreadsheetImporter.Logger`, and `SpreadsheetSubmitReport.Rollback` says so. `SpreadsheetImporter.RollbackAsync` calls it again. Its token is cancelled by the token given to `SpreadsheetImporter.SubmitAsync`, unless that is what stopped the submit, and never by `SpreadsheetImporter.CancelSubmit`: a second click on Cancel must not leave half an import. Set a time limit of your own. |
 | `OnSubmit` | `Func<IReadOnlyList<SpreadsheetRow<TRow>>, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>?` | Receives each batch of importable rows and returns the rows the server refused, or `null` or an empty list when all were accepted. If it throws, the submit stops with `SpreadsheetSubmitStatus.Error`. |
 | `OnSubmitAsync` | `Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>?` | The cancellable form of `SpreadsheetSchema.OnSubmit`: it also receives a `CancellationToken` that is cancelled by `SpreadsheetImporter.CancelSubmit` (the Cancel button of the component) or by the token passed to `SpreadsheetImporter.SubmitAsync`. A batch that throws `OperationCanceledException` counts as not accepted, so make the call safe to repeat. When both are set, this one is used. |
 | `ValidateRow` | `Func<TRow, IReadOnlyList<SpreadsheetRowIssue>>?` | A cross-field check run on every row after the column rules. It receives the parsed row (a cell that is empty or could not be read leaves its property at the default) and returns extra issues, which are added to the row. |
@@ -373,6 +403,7 @@ Declares the columns and policies of a `SpreadsheetSchema`. Columns are declared
 | `LookupExistingRecordsAsync` (get, set) | `Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, TRow>>>?` | Looks up existing records by key on demand. See `SpreadsheetSchema.LookupExistingRecordsAsync`. |
 | `MaxRows` (get, set) | `int?` | The maximum number of data rows to import. Later rows are left out with `SpreadsheetDiscardReason.Limit`. No limit when `null`. |
 | `NumberPrecision` (get, set) | `SpreadsheetNumberPrecision` | How the numbers of an Excel workbook are read: every digit (`SpreadsheetNumberPrecision.Exact`, the default) or the 15 significant digits Excel shows (`SpreadsheetNumberPrecision.Excel`). See `SpreadsheetSchema.NumberPrecision`. |
+| `OnRollbackAsync` (get, set) | `Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task>?` | Removes what a submit saved before it stopped, for an import that is all or nothing. See `SpreadsheetSchema.OnRollbackAsync`. |
 | `OnSubmit` (get, set) | `Func<IReadOnlyList<SpreadsheetRow<TRow>>, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>?` | Receives each batch of importable rows. See `SpreadsheetSchema.OnSubmit`. |
 | `OnSubmitAsync` (get, set) | `Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>?` | The cancellable form of `SpreadsheetSchemaBuilder.OnSubmit`. See `SpreadsheetSchema.OnSubmitAsync`. |
 | `RuleTimeoutLimit` (get, set) | `int` | How many match timeouts one rule may cause in a file before the importer stops evaluating it. Defaults to 3. Zero or less never stops a rule. |
@@ -397,6 +428,24 @@ Throw it from a callback of the import (the submit, an async check) when the tex
 | `SpreadsheetUserMessageException(string message)` | Creates the exception. |
 
 ### Records
+
+#### `SpreadsheetBatchResult`
+
+`Klyroo.Spreadsheet` · record
+
+One batch of a `SpreadsheetSubmitReport`. Rows are named by their `SpreadsheetRow.Index`.
+
+| Constructor | Description |
+| :--- | :--- |
+| `SpreadsheetBatchResult(int Number, SpreadsheetBatchOutcome Outcome, IReadOnlyList<int> SentRowIndexes, IReadOnlyList<int> SavedRowIndexes, IReadOnlyList<SpreadsheetRejectedRow> Rejected)` | One batch of a `SpreadsheetSubmitReport`. Rows are named by their `SpreadsheetRow.Index`. |
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `Number` (init) | `int` | The 1-based position of the batch in the submit. |
+| `Outcome` (init) | `SpreadsheetBatchOutcome` | What became of the batch. |
+| `Rejected` (init) | `IReadOnlyList<SpreadsheetRejectedRow>` | The refusals the callback returned for rows of the batch. A row can have several. |
+| `SavedRowIndexes` (init) | `IReadOnlyList<int>` | The rows the callback accepted. Empty unless `Outcome` is `SpreadsheetBatchOutcome.Saved`, or `SpreadsheetBatchOutcome.RolledBack`, where they are the rows that were removed again. |
+| `SentRowIndexes` (init) | `IReadOnlyList<int>` | The rows given to the submit callback. |
 
 #### `SpreadsheetCellDiagnostic`
 
@@ -520,6 +569,37 @@ Aggregated count of rows affected by one issue kind (`SpreadsheetIssueSummary.Fi
 | `FilterKey` | `string` | The filter key accepted by `SpreadsheetImporter.SetReviewIssueFilter` (`fieldKey\|code` or `\|code`). |
 | `Level` (init) | `SpreadsheetIssueLevel` | The highest severity observed among rows carrying this issue. |
 | `RowCount` (init) | `int` | The number of distinct rows carrying at least one issue with this `Field` and `Code`. |
+
+#### `SpreadsheetIssueTexts`
+
+`Klyroo.Spreadsheet` · record
+
+The messages of the issues the library writes, in one language. The defaults are English; `SpreadsheetIssueLocales` has the other languages. Build a variant with a `with` expression. `SpreadsheetTexts.Issues` of the Blazor and the native wizard holds one.
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `Between` (init) | `Func<string, string, string>` | The default message of `SpreadsheetRule.Between`, given the minimum and the maximum (`"Value is not between 0 and 100"`). |
+| `Boolean` (init) | `Func<string, string>` | The message of the `boolean` issue, given the cell text (`"\"maybe\" is not yes or no"`). |
+| `Date` (init) | `Func<string, string>` | The message of the `date` issue, given the cell text (`"\"31/02/2026\" is not a date this column reads"`). |
+| `Email` (init) | `string` | The default message of `SpreadsheetRule.Email` (`"Not an email address"`). |
+| `ExcelError` (init) | `Func<string, string>` | The message of the `cell.excel-error` issue, given the error (`"The file holds the error #N/A"`). See `SpreadsheetExcelErrorPolicy.TreatAsIssue`. |
+| `FormulaUncached` (init) | `string` | The message of the `cell.formula-uncached` issue (`"The file has no value for this formula"`). See `SpreadsheetUncachedFormulaPolicy`. |
+| `Max` (init) | `Func<string, string>` | The default message of `SpreadsheetRule.Max`, given the maximum (`"Value is above 100"`). |
+| `Min` (init) | `Func<string, string>` | The default message of `SpreadsheetRule.Min`, given the minimum (`"Value is below 0"`). |
+| `Number` (init) | `Func<string, string>` | The message of the `number` issue, given the cell text (`"\"abc\" is not a number"`). |
+| `Pattern` (init) | `string` | The default message of `SpreadsheetRule.Pattern` (`"Unexpected format"`). |
+| `PatternTimeout` (init) | `string` | The message of a `pattern` issue raised because the check timed out (`"The format could not be checked in time"`). |
+| `Required` (init) | `string` | The message of the `required` issue (`"Required value is missing"`). |
+| `RowDuplicate` (init) | `Func<string, string>` | The message of the `row.duplicate` issue, given the number of the other row (`"Same key as row 4"`). |
+| `RowExists` (init) | `string` | The message of the `row.exists` issue (`"Already stored"`). |
+| `RowFailed` (init) | `string` | The message of the `row.failed` issue, which the library writes when a callback of yours (the row factory, a property setter, a rule predicate or `ValidateRow`) threw. It never contains the text of the exception, which goes to `SpreadsheetImporter.Logger` (`"The row could not be checked"`). |
+| `ValueNotFound` (init) | `Func<string, string>` | The message of the `value.not-found` issue, given the cell text (`"\"Gold\" is not a known value"`). |
+| `ValueSkipped` (init) | `Func<string, string>` | The message of the `value.skipped` issue, given the cell text (`"Left out: \"Gold\" is set to skip its rows"`). |
+| `ValueUnknown` (init) | `Func<string, string>` | The message of the `value.unknown` issue, given the cell text (`"\"Gold\" is not a known value · choose it in Values"`). |
+
+| Method | Returns | Description |
+| :--- | :--- | :--- |
+| `Resolve(SpreadsheetRowIssue issue)` | `string` | The message of an issue in the language of this set: the text for its `SpreadsheetRowIssue.Code` when the library wrote the message, or `SpreadsheetRowIssue.Message` as it is when you did. |
 
 #### `SpreadsheetMappingApplyResult`
 
@@ -743,6 +823,22 @@ The state of one step of the import wizard.
 | `Skipped` (init) | `bool` | Whether the step needs no action and is passed over: `columns` without missing fields, `values` without questions. |
 | `State` (init) | `string` | `current`, `done`, `skipped` or `upcoming`. |
 
+#### `SpreadsheetSubmitReport`
+
+`Klyroo.Spreadsheet` · record
+
+What one `SpreadsheetImporter.SubmitAsync` or `SpreadsheetImporter.RetryRejectedAsync` did, batch by batch. It counts that submit only; `SpreadsheetImporter.ImportedCount` counts every submit of the file.
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `Batches` (init) | `IReadOnlyList<SpreadsheetBatchResult>` | The batches given to the submit callback, in order. A batch the submit never reached is not listed. |
+| `RejectedCount` | `int` | How many rows the callback refused. |
+| `Rollback` (init) | `SpreadsheetRollbackStatus` | What became of the rollback, when the submit stopped after saving some batches. |
+| `SavedCount` | `int` | How many rows are saved: accepted by the callback, and not removed by the rollback. |
+| `SentCount` | `int` | How many rows were given to the submit callback, whatever became of them. |
+| `Status` (init) | `SpreadsheetSubmitStatus` | How the submit ended: `SpreadsheetSubmitStatus.Done`, `SpreadsheetSubmitStatus.Error` or `SpreadsheetSubmitStatus.Cancelled`. When there was nothing to send, or a submit was already running, no batch is listed and this is the `SpreadsheetImporter.SubmitStatus` of the importer at that time. |
+| `TotalCount` (init) | `int` | How many rows the submit had to send. It is more than `SpreadsheetSubmitReport.SentCount` when the submit stopped before the last batch. |
+
 #### `SpreadsheetValueAnswer`
 
 `Klyroo.Spreadsheet` · record
@@ -835,6 +931,19 @@ The outcome of a `SpreadsheetParser`: a value or an error message.
 | `static Ok(TValue value)` | `SpreadsheetParseResult<TValue>` | The text was read as `value`. |
 
 ### Enums
+
+#### `SpreadsheetBatchOutcome`
+
+`Klyroo.Spreadsheet` · enum
+
+What became of one batch of a submit.
+
+| Value | Description |
+| :--- | :--- |
+| `Saved` | The submit callback answered: the rows it did not refuse are saved. |
+| `Failed` | The submit callback threw. The importer counts none of its rows as saved; what the server kept of them is up to the callback. |
+| `Cancelled` | The submit was cancelled while the callback was running. The importer counts none of its rows as saved, because it cannot know whether the server finished. |
+| `RolledBack` | The batch was saved, then `SpreadsheetSchema.OnRollbackAsync` removed it again. |
 
 #### `SpreadsheetCellDiagnosticKind`
 
@@ -995,6 +1104,19 @@ The row subset shown by the review table. See `SpreadsheetImporter.SetReviewTab`
 | `Invalid` | Rows with at least one error that are not discarded. |
 | `Discarded` | Rows left out of the import, whatever the reason. |
 
+#### `SpreadsheetRollbackStatus`
+
+`Klyroo.Spreadsheet` · enum
+
+What became of the rollback of a submit. See `SpreadsheetSchema.OnRollbackAsync`.
+
+| Value | Description |
+| :--- | :--- |
+| `None` | No rollback ran: the submit was not stopped, no batch was saved before it stopped, or the schema has no rollback callback. |
+| `Done` | The callback finished. The rows count as not imported, and the next submit sends them again. |
+| `Failed` | The callback threw. The importer cannot know what it removed, so the rows stay accepted and are not sent again. `SpreadsheetImporter.RollbackAsync` tries again. |
+| `Cancelled` | The callback was cancelled. The rows stay accepted, as for `SpreadsheetRollbackStatus.Failed`. |
+
 #### `SpreadsheetRowMode`
 
 `Klyroo.Spreadsheet` · enum
@@ -1031,8 +1153,8 @@ Where `SpreadsheetImporter.SubmitAsync` is in its lifecycle.
 | `Idle` | Nothing has been submitted since the file was loaded. |
 | `Running` | A submit or retry is in progress. |
 | `Done` | The last submit finished. Rows may still have been rejected, see `SpreadsheetImporter.RejectedCount`. |
-| `Error` | The submit callback threw. `SpreadsheetImporter.SubmitError` holds the message when it was meant for the uploader (`SpreadsheetUserMessageException`); any other exception goes to `SpreadsheetImporter.Logger`. The rows accepted before the failure stay accepted, and `SpreadsheetImporter.SubmitAsync` resumes with the rest. |
-| `Cancelled` | The submit was cancelled, through `SpreadsheetImporter.CancelSubmit` or the token given to `SpreadsheetImporter.SubmitAsync`. The rows accepted so far stay accepted, and `SpreadsheetImporter.SubmitAsync` resumes with the rest. |
+| `Error` | The submit callback threw. `SpreadsheetImporter.SubmitError` holds the message when it was meant for the uploader (`SpreadsheetUserMessageException`); any other exception goes to `SpreadsheetImporter.Logger`. The rows accepted before the failure stay accepted (unless `SpreadsheetSchema.OnRollbackAsync` removed them), and `SpreadsheetImporter.SubmitAsync` resumes with the rest. |
+| `Cancelled` | The submit was cancelled, through `SpreadsheetImporter.CancelSubmit` or the token given to `SpreadsheetImporter.SubmitAsync`. The rows accepted so far stay accepted (unless `SpreadsheetSchema.OnRollbackAsync` removed them), and `SpreadsheetImporter.SubmitAsync` resumes with the rest. |
 
 #### `SpreadsheetUncachedFormulaPolicy`
 
@@ -1111,12 +1233,12 @@ Components (1) · Static classes and extensions (2) · Classes (1) · Records (2
 
 | Parameter | Type | Description |
 | :--- | :--- | :--- |
-| `FindAndReplace` | `bool` | Adds a Find and replace button to the review (`false` by default). It shows a panel that replaces a value in every cell of a column the user may edit, with `SpreadsheetImporter.ReplaceInColumn`: the column, the text to find, the text to put instead, and whether it is the whole cell (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it (Enter in a text box does too, Escape closes), and the live region announces how many changed. Each changed cell is an edit that Undo of the row inspector reverts. Interactive only. |
+| `FindAndReplace` | `bool` | Adds a Find and replace button to the review when the user may edit a column (`true` by default). It shows a panel that replaces a value in every cell of a column the user may edit, with `SpreadsheetImporter.ReplaceInColumn`: the column, the text to find, the text to put instead, and whether it is the whole cell (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it (Enter in a text box does too, Escape closes), and the live region announces how many changed. Each changed cell is an edit that Undo of the row inspector reverts. Interactive only. |
 | `Importer` | `SpreadsheetImporter` | The importer that holds the import state. The component renders it and calls its methods. Users load a file by choosing or dropping it on the file step (CSV, TSV, text, `.xlsx` or `.xls`, through `SpreadsheetImporter.LoadFileAsync`) or by pasting rows; your code can also call `SpreadsheetImporter.LoadText` or `SpreadsheetImporter.LoadWorkbook`. |
-| `KeyboardNavigation` | `SpreadsheetKeyboardNavigation` | How the keyboard moves through the review table (`SpreadsheetKeyboardNavigation.None` by default: every check box and cell is a stop of the Tab key). `SpreadsheetKeyboardNavigation.Grid` makes it an ARIA grid with one cell in the Tab order (a roving tabindex), edited the way a spreadsheet is: the arrows move from cell to cell, Home and End go to the ends of the row and, with Ctrl, of the page, PageUp and PageDown move by a screen of rows and, from the first or last row of the page, turn the page. Enter or F2 edits the cell, typing a character starts editing with that character (Backspace with an empty value), Enter commits and moves down (Shift+Enter up), Tab commits and moves right (Shift+Tab left), and Escape cancels; the focus stays on the grid when the page or the rows change. The keys are handled in the browser, with no round trip. Interactive only. |
+| `KeyboardNavigation` | `SpreadsheetKeyboardNavigation` | How the keyboard moves through the review table. The default, `SpreadsheetKeyboardNavigation.Grid`, makes it an ARIA grid with one cell in the Tab order (a roving tabindex), edited the way a spreadsheet is: the arrows move from cell to cell, Home and End go to the ends of the row and, with Ctrl, of the page, PageUp and PageDown move by a screen of rows and, from the first or last row of the page, turn the page. Enter or F2 edits the cell, typing a character starts editing with that character (Backspace with an empty value), Enter commits and moves down (Shift+Enter up), Tab commits and moves right (Shift+Tab left), and Escape cancels; the focus stays on the grid when the page or the rows change. The keys are handled in the browser, with no round trip, by a JavaScript module the component loads when it first renders: the table is a plain table until the module runs, and stays one in a static render or when the module cannot load. With `SpreadsheetKeyboardNavigation.None` every check box and cell is a stop of the Tab key, and no module is loaded for the keys. |
 | `MaxFileSize` | `long` | The largest file users can choose, in bytes. Defaults to 10 MB. |
 | `MaxRows` | `int?` | The most rows an import takes when `SpreadsheetSchema.MaxRows` is not set, 10,000 by default. Rows past the limit are left out and the component says how many. `null` removes the limit. A `SpreadsheetSchema.MaxRows` in the schema wins over this value. |
-| `OnDownload` | `EventCallback<SpreadsheetDownload>` | Called with the file when the user chooses to download the template or the invalid rows, instead of the browser download. Set it in .NET MAUI Blazor Hybrid, or to save the file your own way: the component then makes no JavaScript call. |
+| `OnDownload` | `EventCallback<SpreadsheetDownload>` | Called with the file when the user chooses to download the template or the invalid rows, instead of the browser download. Set it in .NET MAUI Blazor Hybrid, or to save the file your own way: the component then makes no JavaScript call for them. |
 | `OnMappingProfileChanged` | `EventCallback<SpreadsheetMappingProfile>` | Called with the current `SpreadsheetMappingProfile` when the user changes the column mapping or answers a value question (and when your code does it through the importer), so the app can store it and give it back through `SpreadsheetImporter.SavedMapping`. It is not called when a file is loaded or when a saved mapping is applied automatically. |
 | `PageSize` | `int` | The number of rows the review table shows per page, 50 by default. Users can change it with the page size list of the pager. |
 | `Title` | `string?` | The heading shown above the wizard. Defaults to the word Import in the language of the locale (`SpreadsheetTexts.Import`). Your text is shown as it is. |
@@ -1258,6 +1380,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `ImportCancelled` (init) | `string` | The progress label of a cancelled import (`"The import was cancelled"`). |
 | `ImportFailed` (init) | `string` | The progress label of a failed import (`"The import failed"`). |
 | `Importing` (init) | `string` | The progress label of a running import (`"Importing…"`). |
+| `ImportRolledBack` (init) | `string` | Under a failed or cancelled import whose saved rows were removed again by the schema's rollback callback. |
 | `ImportRows` (init) | `Func<int, string>` | The import button, given the number of rows it sends (`"Import 120 rows"`). |
 | `InspectorRow` (init) | `Func<int, string>` | The title of the inspector, given the row number (`"Row 12"`). |
 | `InspectRow` (init) | `Func<int, string>` | The accessible name of the button that opens a row, given the row number (`"Inspect row 12"`). |
@@ -1266,6 +1389,8 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `IssueBoolean` (init) | `Func<string, string>` | The message of the `boolean` issue, given the cell text (`"\"maybe\" is not yes or no"`). |
 | `IssueDate` (init) | `Func<string, string>` | The message of the `date` issue, given the cell text (`"\"31/02/2026\" is not a date this column reads"`). |
 | `IssueEmail` (init) | `string` | The default message of `SpreadsheetRule.Email` (`"Not an email address"`). |
+| `IssueExcelError` (init) | `Func<string, string>` | The message of the `cell.excel-error` issue, given the error (`"The file holds the error #N/A"`). See `SpreadsheetExcelErrorPolicy.TreatAsIssue`. |
+| `IssueFormulaUncached` (init) | `string` | The message of the `cell.formula-uncached` issue (`"The file has no value for this formula"`). See `SpreadsheetUncachedFormulaPolicy`. |
 | `IssueMax` (init) | `Func<string, string>` | The default message of `SpreadsheetRule.Max`, given the maximum (`"Value is above 100"`). |
 | `IssueMin` (init) | `Func<string, string>` | The default message of `SpreadsheetRule.Min`, given the minimum (`"Value is below 0"`). |
 | `IssueNumber` (init) | `Func<string, string>` | The message of the `number` issue, given the cell text (`"\"abc\" is not a number"`). |
@@ -1275,6 +1400,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `IssueRowDuplicate` (init) | `Func<string, string>` | The message of the `row.duplicate` issue, given the number of the other row (`"Same key as row 4"`). |
 | `IssueRowExists` (init) | `string` | The message of the `row.exists` issue (`"Already stored"`). |
 | `IssueRowFailed` (init) | `string` | The message of the `row.failed` issue, which the library writes when a callback of yours (the row factory, a property setter, a rule predicate or `ValidateRow`) threw. It never contains the text of the exception, which goes to `SpreadsheetImporter.Logger` (`"The row could not be checked"`). |
+| `Issues` (init) | `SpreadsheetIssueTexts` | The messages of the issues the library writes, shared by the two wizards and by apps without one. The `Issue...` properties below read and change it, one message at a time. |
 | `IssuesColumn` (init) | `string` | The heading of the last column of the invalid rows download (`"Issues"`). |
 | `IssueValueNotFound` (init) | `Func<string, string>` | The message of the `value.not-found` issue, given the cell text (`"\"Gold\" is not a known value"`). |
 | `IssueValueSkipped` (init) | `Func<string, string>` | The message of the `value.skipped` issue, given the cell text (`"Left out: \"Gold\" is set to skip its rows"`). |
@@ -1318,6 +1444,7 @@ The built-in texts of `KlySpreadsheetImport`: button labels, accessible names, e
 | `ReviewFilters` (init) | `string` | The accessible name of the group of buttons that filter the review rows: all, to import, with errors, left out (`"Rows to show"`). |
 | `ReviewGrid` (init) | `string` | The accessible name of the review table in the grid keyboard mode (`KlySpreadsheetImport.KeyboardNavigation`) (`"Rows of the file"`). |
 | `ReviewGridKeys` (init) | `string` | The description of the review table in the grid keyboard mode, read by screen readers when the focus enters it: the keys that move and edit (`"Arrow keys move between cells. Enter or F2 edits a cell, and typing replaces its value. Page Up and Page Down change the page."`). |
+| `RollbackFailed` (init) | `string` | Under a failed or cancelled import whose rollback callback failed: the saved rows stay imported. |
 | `RowCount` (init) | `Func<int, string>` | The number of rows that hold an unknown value, given the count (`"3 rows"`). |
 | `RowLimitNotice` (init) | `Func<int, int, string>` | The note shown when rows are past the row limit, given the limit and the number of rows left out (`"Only the first 10,000 rows are imported. Rows left out because of the limit: 2,345."`). |
 | `RowsChecked` (init) | `string` | The state of the checks once they finished (`"The rows were checked"`). |
@@ -1387,5 +1514,5 @@ How the keyboard moves through the review table of a `KlySpreadsheetImport`. See
 
 | Value | Description |
 | :--- | :--- |
-| `None` | The review table is a plain table: every check box and cell is a stop of the Tab key, and Enter opens the editor of a cell. The default. |
-| `Grid` | The review table is an ARIA grid (`role="grid"`) with one cell in the Tab order, edited the way a spreadsheet is: the arrows move from cell to cell, Home and End to the ends of the row (with Ctrl, of the page), PageUp and PageDown by a screen of rows and, from the first or last row, to the previous or next page. Enter or F2 edits a cell, typing a character starts editing with that character, Enter commits and moves down, Tab commits and moves right, and Escape cancels. |
+| `None` | The review table is a plain table: every check box and cell is a stop of the Tab key, and Enter opens the editor of a cell. |
+| `Grid` | The review table is an ARIA grid (`role="grid"`) with one cell in the Tab order, edited the way a spreadsheet is: the arrows move from cell to cell, Home and End to the ends of the row (with Ctrl, of the page), PageUp and PageDown by a screen of rows and, from the first or last row, to the previous or next page. Enter or F2 edits a cell, typing a character starts editing with that character, Enter commits and moves down, Tab commits and moves right, and Escape cancels. The default. |
