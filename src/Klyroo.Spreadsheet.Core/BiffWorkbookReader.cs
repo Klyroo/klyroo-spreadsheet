@@ -357,11 +357,7 @@ internal sealed class BiffWorkbookReader
                 diagnostics?.TryGetValue((r1 + 1, c1), out topLeftDiag);
                 if (topLeft.Length == 0 && topLeftDiag is null) continue;
 
-                var spanCells = (long)(r2 - r1 + 1) * (c2 - c1 + 1);
-                if (spanCells > SpreadsheetReadBudget.MaxCells)
-                {
-                    throw new InvalidDataException($"A merged cell range spans more than {SpreadsheetReadBudget.MaxCells} cells.");
-                }
+                _budget.AddMerged((long)(r2 - r1 + 1) * (c2 - c1 + 1));
 
                 for (var r = r1; r <= r2; r++)
                 {

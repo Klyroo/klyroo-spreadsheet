@@ -32,6 +32,10 @@ public static class SpreadsheetXlsxReader
     private const string OfficeDocumentRelType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
     private const string StrictOfficeDocumentRelType = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
 
+    // The last row of a worksheet in Excel.
+    private const int MaxRows = 1_048_576;
+    private const string RowPastTheEnd = "The workbook is corrupt: a cell lies past the last row of a worksheet.";
+
     private readonly record struct RelationshipInfo(string Target, string? Type, bool External);
     private readonly record struct SheetRef(string Name, string RelId, bool IsHidden);
     private readonly record struct MergedRange(int StartRow, int StartCol, int EndRow, int EndCol);
@@ -100,7 +104,8 @@ public static class SpreadsheetXlsxReader
             // Each part is bounded, and so are all of them together: several sheets of the workbook may name the same part, which would
             // otherwise be decompressed and parsed once per sheet.
             var limits = new PartLimits(maxPartLength, 2 * maxPartLength);
-            var (workbookPath, workbook) = FindWorkbookPart(zip, maxPartLength, limits);
+            var parts = new PartIndex(zip, maxPartLength);
+            var (workbookPath, workbook) = FindWorkbookPart(parts, limits);
             if (workbook is null)
             {
                 throw new InvalidDataException("The file is not an .xlsx workbook: xl/workbook.xml is missing.");
@@ -111,14 +116,14 @@ public static class SpreadsheetXlsxReader
             var relsPath = $"{workbookDir}_rels/{workbookName}.rels";
 
             var (sheetRefs, date1904) = ReadWorkbook(workbook, limits);
-            var relationships = ReadRelationships(Entry(zip, relsPath, maxPartLength), limits);
+            var relationships = ReadRelationships(parts.Find(relsPath), limits);
 
             var sharedStringsPath = FindRelationshipTarget(relationships, workbookDir, IsSharedStringsRelType) ?? $"{workbookDir}sharedStrings.xml";
             var stylesPath = FindRelationshipTarget(relationships, workbookDir, IsStylesRelType) ?? $"{workbookDir}styles.xml";
 
             var budget = new SpreadsheetReadBudget();
-            var sharedStrings = ReadSharedStrings(Entry(zip, sharedStringsPath, maxPartLength), budget, limits);
-            var dateStyles = ReadDateStyles(Entry(zip, stylesPath, maxPartLength), limits);
+            var sharedStrings = ReadSharedStrings(parts.Find(sharedStringsPath), budget, limits);
+            var dateStyles = ReadDateStyles(parts.Find(stylesPath), limits);
 
             var sheets = new List<SpreadsheetSheet>();
             foreach (var sheetRef in sheetRefs)
@@ -136,7 +141,7 @@ public static class SpreadsheetXlsxReader
                     : path.Contains("worksheets/", StringComparison.OrdinalIgnoreCase);
                 if (!isWorksheet) continue;
 
-                var part = Entry(zip, path, maxPartLength);
+                var part = parts.Find(path);
                 if (part is null) continue;
                 sheets.Add(ReadSheet(part, sheetRef.Name, sheetRef.IsHidden, sharedStrings, dateStyles, date1904, options, budget, limits));
             }
@@ -145,16 +150,16 @@ public static class SpreadsheetXlsxReader
         }
     }
 
-    private static (string Path, ZipArchiveEntry? Entry) FindWorkbookPart(ZipArchive zip, long maxPartLength, PartLimits limits)
+    private static (string Path, ZipArchiveEntry? Entry) FindWorkbookPart(PartIndex parts, PartLimits limits)
     {
-        var standard = Entry(zip, "xl/workbook.xml", maxPartLength);
+        var standard = parts.Find("xl/workbook.xml");
         if (standard is not null) return ("xl/workbook.xml", standard);
 
-        var rootRels = ReadRelationships(Entry(zip, "_rels/.rels", maxPartLength), limits);
+        var rootRels = ReadRelationships(parts.Find("_rels/.rels"), limits);
         var discovered = FindRelationshipTarget(rootRels, "", IsOfficeDocumentRelType);
         if (discovered is not null)
         {
-            return (discovered, Entry(zip, discovered, maxPartLength));
+            return (discovered, parts.Find(discovered));
         }
         return ("xl/workbook.xml", null);
     }
@@ -234,26 +239,29 @@ public static class SpreadsheetXlsxReader
         return segments.Count == 0 ? null : string.Join('/', segments);
     }
 
-    private static ZipArchiveEntry? Entry(ZipArchive zip, string path, long maxPartLength)
+    // Finds the parts of the archive by path. An archive that writes its paths with backslashes, a leading slash or another letter case is
+    // read too, from an index built once: a workbook can list thousands of sheets, and an archive thousands of entries.
+    private sealed class PartIndex(ZipArchive zip, long maxPartLength)
     {
-        var entry = zip.GetEntry(path);
-        if (entry is null)
+        private Dictionary<string, ZipArchiveEntry>? _byPath;
+
+        internal ZipArchiveEntry? Find(string path)
         {
-            foreach (var candidate in zip.Entries)
+            var entry = zip.GetEntry(path) ?? Normalized().GetValueOrDefault(path);
+            if (entry is not null && entry.Length > maxPartLength)
             {
-                var full = candidate.FullName.Replace('\\', '/').TrimStart('/');
-                if (string.Equals(full, path, StringComparison.OrdinalIgnoreCase))
-                {
-                    entry = candidate;
-                    break;
-                }
+                throw new InvalidDataException($"The part {path} of the workbook is too large.");
             }
+            return entry;
         }
-        if (entry is not null && entry.Length > maxPartLength)
+
+        private Dictionary<string, ZipArchiveEntry> Normalized()
         {
-            throw new InvalidDataException($"The part {path} of the workbook is too large.");
+            if (_byPath is not null) return _byPath;
+            _byPath = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in zip.Entries) _byPath.TryAdd(entry.FullName.Replace('\\', '/').TrimStart('/'), entry);
+            return _byPath;
         }
-        return entry;
     }
 
     // The byte budgets of one read: per part, and for every part read, counted again when a part is read twice.
@@ -493,9 +501,10 @@ public static class SpreadsheetXlsxReader
             if (cells is null) return;
 
             var trimmedRaw = cellValue?.Trim();
-            var isExcelError = cellType == "e"
-                || (cellType == "str" && SpreadsheetExcelErrors.IsErrorText(trimmedRaw));
-            var isUncachedFormula = cellHasFormula && !cellHasValueElement;
+            // openpyxl and others write <v></v> for a formula they did not calculate. Excel writes that only for a text result (t="str").
+            var isUncachedFormula = cellHasFormula && (!cellHasValueElement || (string.IsNullOrEmpty(trimmedRaw) && cellType != "str"));
+            var isExcelError = !string.IsNullOrEmpty(trimmedRaw)
+                && (cellType == "e" || (cellType == "str" && SpreadsheetExcelErrors.IsErrorText(trimmedRaw)));
 
             string text;
             if (isExcelError)
@@ -547,6 +556,7 @@ public static class SpreadsheetXlsxReader
                     case "row":
                         EndRow();
                         rowNumber = int.TryParse(xml.GetAttribute("r"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var r) ? r : rowNumber + 1;
+                        if (rowNumber > MaxRows) throw new InvalidDataException(RowPastTheEnd);
                         var hiddenAttr = xml.GetAttribute("hidden");
                         rowHidden = hiddenAttr is "1" or "true";
                         if (rowHidden && hiddenRows is not null) hiddenRows.Add(rowNumber);
@@ -671,11 +681,7 @@ public static class SpreadsheetXlsxReader
 
             if (topLeft.Length == 0 && topLeftDiag is null) continue;
 
-            var spanCells = (long)(range.EndRow - range.StartRow + 1) * (range.EndCol - range.StartCol + 1);
-            if (spanCells > SpreadsheetReadBudget.MaxCells)
-            {
-                throw new InvalidDataException($"A merged cell range spans more than {SpreadsheetReadBudget.MaxCells} cells.");
-            }
+            budget.AddMerged((long)(range.EndRow - range.StartRow + 1) * (range.EndCol - range.StartCol + 1));
 
             for (var r = range.StartRow; r <= range.EndRow; r++)
             {
@@ -747,6 +753,7 @@ public static class SpreadsheetXlsxReader
         {
             return false;
         }
+        if (row > MaxRows) throw new InvalidDataException(RowPastTheEnd);
         col = colIndex - 1;
         return true;
     }

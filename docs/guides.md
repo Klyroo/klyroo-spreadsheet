@@ -535,7 +535,9 @@ var schema = SpreadsheetSchema.For<PriceRow>(s =>
 });
 ```
 
-An error then blocks its row with the issue `cell.excel-error`, even in a text column, and a formula without a value gives `cell.formula-uncached`. A file written by a library rather than by Excel often has such formulas: `SpreadsheetUncachedFormulaPolicy.Error` refuses them. When you call a reader yourself, the same findings are in `CellDiagnostics` of the sheet, a `SpreadsheetCellDiagnostic` per cell with its row, its column and its `SpreadsheetCellDiagnosticKind`.
+An error then blocks its row with the issue `cell.excel-error`, even in a text column, and a formula without a value gives `cell.formula-uncached`. A file written by a library rather than by Excel often has such formulas (openpyxl saves them with an empty value, which counts as none): `SpreadsheetUncachedFormulaPolicy.Error` refuses them. The user fixes either by editing the cell. `ExpandMergedCells` copies the value of a merged range, and its error, to each of its cells; the merged ranges of a workbook may span 2,000,000 cells together, and a file with more is refused.
+
+A workbook saved as Strict Open XML stores its dates as text. A date in the ISO form is read like any other date and a time alone as `HH:mm`; a date with an offset other than UTC, or one that is not ISO, keeps its text for the `DateFormats` or the `Parser` of the column. When you call a reader yourself, the same findings are in `CellDiagnostics` of the sheet, a `SpreadsheetCellDiagnostic` per cell with its row, its column and its `SpreadsheetCellDiagnosticKind`.
 
 For another format, build a `SpreadsheetWorkbook` yourself, with a `SpreadsheetSheet` per sheet, and call `LoadWorkbook`. `RowNumbers` holds the row number of each entry of `Rows` in the original sheet, which is what the review shows to users and what `ForcedHeaderRow` refers to.
 
