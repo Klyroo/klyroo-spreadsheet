@@ -1061,6 +1061,18 @@ public abstract partial class SpreadsheetImporter
             if (cellSkipped) skippedByValue = true;
         }
 
+        // Reparsed entries were appended after retained ones. Restore full-pass field order
+        // while preserving the original order of multiple diagnostics on the same field.
+        int FieldOrder(string? key)
+        {
+            for (var i = 0; i < _fields.Count; i++)
+                if (_fields[i].Column.Key == key) return i;
+            return -1;
+        }
+
+        if (cellIssues.Count > 1) cellIssues = cellIssues.OrderBy(issue => FieldOrder(issue.Field)).ToList();
+        if (unknown is { Count: > 1 }) unknown = unknown.OrderBy(entry => FieldOrder(entry.Column.Key)).ToList();
+
         var rowEdited = false;
         foreach (var cv in cellViews.Values)
         {

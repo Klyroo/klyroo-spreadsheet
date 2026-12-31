@@ -9,10 +9,10 @@ internal static class SheetUi
     private const float StrongTint = 0.15f;
 
     /// <summary>The text color of a semantic color on the page background.</summary>
-    public static KlyThemeColor TextOf(KlyColor color) => KlyTheme.Resolve(color).Text;
+    public static KlyThemeColor TextOf(KlyColor color) => KlyMauiTheme.Resolve(color).Text;
 
     /// <summary>A light tint of a semantic color, as <c>bg-(--klyroo-success)/15</c> on the web.</summary>
-    public static KlyThemeColor TintOf(KlyColor color, bool strong = false) => KlyTheme.Resolve(color).Fill.WithAlpha(strong ? StrongTint : Tint);
+    public static KlyThemeColor TintOf(KlyColor color, bool strong = false) => KlyMauiTheme.Resolve(color).Fill.WithAlpha(strong ? StrongTint : Tint);
 
     public static Label NewLabel(double size, KlyThemeColor color, FontAttributes attributes = FontAttributes.None, LineBreakMode lineBreak = LineBreakMode.WordWrap)
     {
@@ -56,7 +56,7 @@ internal static class SheetUi
     }
 
     /// <summary>A button of the wizard: a <see cref="KlyButton"/> that is at least 40 units high, as a touch target must be.</summary>
-    public static KlyButton Button(string? text, ButtonVariant variant, KlyColor color, Action onClick, KlySize size = KlySize.Sm)
+    public static KlyButton Button(string? text, KlyButtonVariant variant, KlyColor color, Action onClick, KlySize size = KlySize.Sm)
     {
         var button = new KlyButton { Text = text, Variant = variant, Color = color, Size = size, MinimumHeightRequest = 40 };
         button.Clicked += (_, _) => onClick();
@@ -65,7 +65,7 @@ internal static class SheetUi
 
     /// <summary>A link-like action: colored text with no frame.</summary>
     public static KlyButton Link(string? text, Action onClick, KlyColor? color = null) =>
-        Button(text, ButtonVariant.Link, color ?? KlyColor.Primary, onClick);
+        Button(text, KlyButtonVariant.Link, color ?? KlyColor.Primary, onClick);
 
     /// <summary>A rounded label on a tinted background, such as the status of a row or the pill of a file name.</summary>
     public static Border Pill(string? text, KlyThemeColor fill, KlyThemeColor textColor, double size = 12, FontAttributes attributes = FontAttributes.Bold)
@@ -81,8 +81,8 @@ internal static class SheetUi
     public static Border Card(View content, double padding = 12, KlyThemeColor? fill = null)
     {
         var card = new Border { StrokeThickness = 1, Padding = new Thickness(padding), Content = content, HorizontalOptions = LayoutOptions.Fill };
-        card.SetRadius(KlyTheme.RadiusOf(1));
-        card.SetStroke(KlyTheme.Border);
+        card.SetRadius(KlyMauiTheme.RadiusOf(1));
+        card.SetStroke(KlyMauiTheme.Border);
         if (fill is { } color) card.SetThemeColor(VisualElement.BackgroundColorProperty, color);
         return card;
     }
@@ -91,7 +91,7 @@ internal static class SheetUi
     public static Border Notice(string? text, KlyColor tone, bool announce = true)
     {
         var box = new Border { StrokeThickness = 0, Padding = new Thickness(12, 8), HorizontalOptions = LayoutOptions.Fill };
-        box.SetRadius(KlyTheme.RadiusOf(1));
+        box.SetRadius(KlyMauiTheme.RadiusOf(1));
         box.SetThemeColor(VisualElement.BackgroundColorProperty, TintOf(tone, strong: tone != KlyColor.Error));
         box.Content = Text(text, 12, TextOf(tone));
         SemanticProperties.SetDescription(box, text);

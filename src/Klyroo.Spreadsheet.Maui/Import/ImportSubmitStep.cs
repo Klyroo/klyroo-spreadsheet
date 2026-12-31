@@ -46,7 +46,7 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
         {
             var number = SheetUi.Text(value.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), 16, color, FontAttributes.Bold, LineBreakMode.NoWrap);
             values.Add(number);
-            var item = new VerticalStackLayout { Spacing = 2, Children = { SheetUi.Text(caption, 12, KlyTheme.TextMuted), number } };
+            var item = new VerticalStackLayout { Spacing = 2, Children = { SheetUi.Text(caption, 12, KlyMauiTheme.TextMuted), number } };
             FlexLayout.SetGrow(item, 1);
             FlexLayout.SetBasis(item, new Microsoft.Maui.Layouts.FlexBasis(120f, false));
             item.Margin = new Thickness(0, 0, 12, 8);
@@ -54,10 +54,10 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
             return item;
         }
         var grid = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
-        grid.Add(Item(texts.SummaryToImport, importer.ImportableRows.Count, KlyTheme.TextHighlighted));
+        grid.Add(Item(texts.SummaryToImport, importer.ImportableRows.Count, KlyMauiTheme.TextHighlighted));
         grid.Add(Item(texts.SummaryInvalid, importer.InvalidRows.Count, SheetUi.TextOf(KlyColor.Error)));
-        grid.Add(Item(texts.SummaryLeftOut, importer.DiscardedRows.Count, KlyTheme.TextMuted));
-        grid.Add(Item(texts.SummaryEdited, importer.AllRows.Count(r => r.Edited), KlyTheme.TextHighlighted));
+        grid.Add(Item(texts.SummaryLeftOut, importer.DiscardedRows.Count, KlyMauiTheme.TextMuted));
+        grid.Add(Item(texts.SummaryEdited, importer.AllRows.Count(r => r.Edited), KlyMauiTheme.TextHighlighted));
         SummaryValues = values;
         Children.Add(SheetUi.Card(grid, 16));
     }
@@ -73,8 +73,8 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
             _ => texts.ImportFailed,
         };
         var head = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
-        ProgressLabel = SheetUi.Text(label, 12, KlyTheme.TextHighlighted, FontAttributes.Bold);
-        ProgressCount = SheetUi.Text(texts.Progress(importer.SubmitDone, importer.SubmitTotal), 12, KlyTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap);
+        ProgressLabel = SheetUi.Text(label, 12, KlyMauiTheme.TextHighlighted, FontAttributes.Bold);
+        ProgressCount = SheetUi.Text(texts.Progress(importer.SubmitDone, importer.SubmitTotal), 12, KlyMauiTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap);
         head.Add(ProgressLabel, 0);
         head.Add(ProgressCount, 1);
         stack.Add(head);
@@ -86,7 +86,7 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
 
         if (importer.SubmitStatus is SpreadsheetSubmitStatus.Error or SpreadsheetSubmitStatus.Cancelled)
         {
-            ResumeNote = SheetUi.Text(texts.AlreadyImported(importer.ImportedCount), 12, KlyTheme.TextMuted);
+            ResumeNote = SheetUi.Text(texts.AlreadyImported(importer.ImportedCount), 12, KlyMauiTheme.TextMuted);
             stack.Add(ResumeNote);
             if (importer.SubmitStatus == SpreadsheetSubmitStatus.Error)
             {
@@ -116,7 +116,7 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
         row.Add(again);
         row.Add(see);
         var box = new Border { StrokeThickness = 0, Padding = new Thickness(12, 4), Content = row, HorizontalOptions = LayoutOptions.Fill };
-        box.SetRadius(KlyTheme.RadiusOf(1));
+        box.SetRadius(KlyMauiTheme.RadiusOf(1));
         box.SetThemeColor(VisualElement.BackgroundColorProperty, SheetUi.TintOf(KlyColor.Error));
         RejectedBox = box;
         return box;

@@ -36,7 +36,7 @@ internal sealed class ImportColumnsStep : VerticalStackLayout, IImportStep
             Children.Add(card);
         }
 
-        if (importer.UnusedHeaders.Count > 0) Children.Add(SheetUi.Text(texts.NotImported(string.Join(", ", importer.UnusedHeaders)), 12, KlyTheme.TextMuted));
+        if (importer.UnusedHeaders.Count > 0) Children.Add(SheetUi.Text(texts.NotImported(string.Join(", ", importer.UnusedHeaders)), 12, KlyMauiTheme.TextMuted));
     }
 
     private (Border, KlySelect) BuildField(SpreadsheetImporter importer, SpreadsheetFieldState field, SpreadsheetTexts texts)
@@ -45,15 +45,15 @@ internal sealed class ImportColumnsStep : VerticalStackLayout, IImportStep
         var info = new VerticalStackLayout { Spacing = 2 };
 
         var label = new HorizontalStackLayout { Spacing = 4 };
-        label.Add(SheetUi.Text(column.EffectiveLabel, 12, KlyTheme.TextHighlighted, FontAttributes.Bold));
+        label.Add(SheetUi.Text(column.EffectiveLabel, 12, KlyMauiTheme.TextHighlighted, FontAttributes.Bold));
         if (column.Required) label.Add(SheetUi.Text("*", 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.Bold, LineBreakMode.NoWrap));
         info.Add(label);
-        if (!string.IsNullOrEmpty(column.Description)) info.Add(SheetUi.Text(column.Description, 12, KlyTheme.TextMuted));
+        if (!string.IsNullOrEmpty(column.Description)) info.Add(SheetUi.Text(column.Description, 12, KlyMauiTheme.TextMuted));
 
         if (field.Suggestion is { } suggestion)
         {
             var row = new VerticalStackLayout { Spacing = 0 };
-            row.Add(SheetUi.Text(texts.SuggestionText(suggestion.HeaderText, string.Join(", ", suggestion.Samples)), 12, KlyTheme.TextMuted));
+            row.Add(SheetUi.Text(texts.SuggestionText(suggestion.HeaderText, string.Join(", ", suggestion.Samples)), 12, KlyMauiTheme.TextMuted));
             var use = SheetUi.Link(texts.UseSuggestion, () => importer.AssignColumn(column.Key, suggestion.HeaderIndex));
             use.IsEnabled = !importer.MappingLocked;
             use.HorizontalOptions = LayoutOptions.Start;
@@ -62,7 +62,7 @@ internal sealed class ImportColumnsStep : VerticalStackLayout, IImportStep
         }
         else if (field.Samples.Count > 0)
         {
-            info.Add(SheetUi.Text(texts.SamplesText(string.Join(", ", field.Samples)), 12, KlyTheme.TextMuted));
+            info.Add(SheetUi.Text(texts.SamplesText(string.Join(", ", field.Samples)), 12, KlyMauiTheme.TextMuted));
         }
 
         var choices = new List<SheetChoice> { new("", texts.NotInFile) };

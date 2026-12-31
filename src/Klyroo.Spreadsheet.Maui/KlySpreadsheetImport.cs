@@ -35,7 +35,7 @@ public class KlySpreadsheetImport : Border
     public static readonly BindableProperty WizardProperty = BindableProperty.Create(nameof(Wizard), typeof(bool), typeof(KlySpreadsheetImport), true, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).Redraw());
 
     private readonly VerticalStackLayout _root = new() { Spacing = 16 };
-    private readonly Label _title = SheetUi.NewLabel(16, KlyTheme.TextHighlighted, FontAttributes.Bold);
+    private readonly Label _title = SheetUi.NewLabel(16, KlyMauiTheme.TextHighlighted, FontAttributes.Bold);
     private readonly ContentView _filePillHost = new();
     private readonly FlexLayout _stepper = new() { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
     private readonly VerticalStackLayout _header = new() { Spacing = 12 };
@@ -54,10 +54,10 @@ public class KlySpreadsheetImport : Border
     /// <summary>Creates a wizard: set <see cref="Importer"/>.</summary>
     public KlySpreadsheetImport()
     {
-        this.SetThemeColor(BackgroundColorProperty, KlyTheme.Background);
-        this.SetStroke(KlyTheme.Border);
+        this.SetThemeColor(BackgroundColorProperty, KlyMauiTheme.Background);
+        this.SetStroke(KlyMauiTheme.Border);
         StrokeThickness = 1;
-        this.SetRadius(KlyTheme.RadiusOf(0.75));
+        this.SetRadius(KlyMauiTheme.RadiusOf(0.75));
         Padding = new Thickness(16);
         HorizontalOptions = LayoutOptions.Fill;
         SemanticProperties.SetHeadingLevel(_title, SemanticHeadingLevel.Level2);
@@ -215,7 +215,7 @@ public class KlySpreadsheetImport : Border
 
         _title.Text = Title ?? texts.Import;
         _filePillHost.Content = importer.FileLoaded && !string.IsNullOrEmpty(importer.FileName)
-            ? SheetUi.Pill(importer.FileName, KlyTheme.BackgroundMuted, KlyTheme.TextMuted, 12, FontAttributes.None)
+            ? SheetUi.Pill(importer.FileName, KlyMauiTheme.BackgroundMuted, KlyMauiTheme.TextMuted, 12, FontAttributes.None)
             : null;
         _stepper.IsVisible = Wizard;
         BuildStepper(steps, current);
@@ -269,7 +269,7 @@ public class KlySpreadsheetImport : Border
             KlyThemeColor fill, text;
             if (isCurrent)
             {
-                var primary = KlyTheme.Resolve(KlyColor.Primary);
+                var primary = KlyMauiTheme.Resolve(KlyColor.Primary);
                 (fill, text) = (primary.Fill, primary.Contrast);
             }
             else if (isDone)
@@ -278,7 +278,7 @@ public class KlySpreadsheetImport : Border
             }
             else
             {
-                (fill, text) = (KlyTheme.BackgroundMuted, KlyTheme.TextMuted);
+                (fill, text) = (KlyMauiTheme.BackgroundMuted, KlyMauiTheme.TextMuted);
             }
 
             var parts = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center };
@@ -315,14 +315,14 @@ public class KlySpreadsheetImport : Border
 
         if (current.Key != "submit")
         {
-            var next = SheetUi.Button(texts.Continue, ButtonVariant.Solid, KlyColor.Primary, () => importer.NextStep(), KlySize.Md);
+            var next = SheetUi.Button(texts.Continue, KlyButtonVariant.Solid, KlyColor.Primary, () => importer.NextStep(), KlySize.Md);
             next.IsEnabled = importer.CanNextStep;
             SemanticProperties.SetHint(next, hint?.Text);
             right.Add(next);
         }
         else if (importer.SubmitStatus == SpreadsheetSubmitStatus.Running)
         {
-            right.Add(SheetUi.Button(texts.Cancel, ButtonVariant.Outline, KlyColor.Neutral, importer.CancelSubmit, KlySize.Md));
+            right.Add(SheetUi.Button(texts.Cancel, KlyButtonVariant.Outline, KlyColor.Neutral, importer.CancelSubmit, KlySize.Md));
         }
         else if (importer.SubmitStatus != SpreadsheetSubmitStatus.Done && (importer.PendingRows.Count > 0 || importer.SubmitStatus != SpreadsheetSubmitStatus.Idle))
         {
@@ -332,13 +332,13 @@ public class KlySpreadsheetImport : Border
                 SpreadsheetSubmitStatus.Cancelled => texts.ResumeImport,
                 _ => texts.ImportRows(importer.PendingRows.Count),
             };
-            var submit = SheetUi.Button(label, ButtonVariant.Solid, KlyColor.Primary, () => _ = importer.SubmitAsync(), KlySize.Md);
+            var submit = SheetUi.Button(label, KlyButtonVariant.Solid, KlyColor.Primary, () => _ = importer.SubmitAsync(), KlySize.Md);
             submit.IsEnabled = importer.CanSubmit;
             right.Add(submit);
         }
         else
         {
-            right.Add(SheetUi.Button(texts.ImportAnotherFile, ButtonVariant.Outline, KlyColor.Neutral, ReplaceFile, KlySize.Md));
+            right.Add(SheetUi.Button(texts.ImportAnotherFile, KlyButtonVariant.Outline, KlyColor.Neutral, ReplaceFile, KlySize.Md));
         }
 
         var row = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) } };
@@ -348,12 +348,12 @@ public class KlySpreadsheetImport : Border
     }
 
     private KlyButton NavBack(SpreadsheetImporter importer, SpreadsheetTexts texts) =>
-        SheetUi.Button(texts.Back, ButtonVariant.Outline, KlyColor.Neutral, () => importer.PreviousStep(), KlySize.Md);
+        SheetUi.Button(texts.Back, KlyButtonVariant.Outline, KlyColor.Neutral, () => importer.PreviousStep(), KlySize.Md);
 
     /// <summary>The hint next to the buttons: what stops the user from going on, in the color that says how serious it is.</summary>
     internal static Label? HintOf(SpreadsheetImporter importer, string stepKey, SpreadsheetTexts texts)
     {
-        if (stepKey == "file" && !importer.FileLoaded) return SheetUi.Text(texts.ChooseFileToContinue, 12, KlyTheme.TextMuted);
+        if (stepKey == "file" && !importer.FileLoaded) return SheetUi.Text(texts.ChooseFileToContinue, 12, KlyMauiTheme.TextMuted);
         if (stepKey == "columns" && importer.MissingFields.Count > 0) return SheetUi.Text(texts.RequiredColumnsMissing(importer.MissingFields.Count), 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.Bold);
         if (stepKey == "values" && importer.OpenQuestions.Count > 0) return SheetUi.Text(texts.ValuesToChoose(importer.OpenQuestions.Count), 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.Bold);
         if (stepKey == "review" && importer.InvalidRows.Count > 0) return SheetUi.Text(texts.RowsWithErrorsLeftOut(importer.InvalidRows.Count), 12, SheetUi.TextOf(KlyColor.Warning));

@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Klyroo.UI" />
     <Using Include="Klyroo.UI.Maui" />
   </ItemGroup>
 

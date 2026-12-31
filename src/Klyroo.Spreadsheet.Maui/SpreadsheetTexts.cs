@@ -5,7 +5,7 @@ namespace Klyroo.Spreadsheet.Maui;
 /// <summary>
 /// The built-in texts of <see cref="KlySpreadsheetImport"/>: button labels, accessible names, empty states, counters, the messages of the issues the
 /// importer raises, and what the screen reader announces. The wizard reads <see cref="Current"/> when it draws: the set of the UI culture of the app among
-/// <see cref="SpreadsheetLocales"/> (the 12 locales of the Blazor package) until you set it. Set it once at startup (the way <see cref="Klyroo.UI.Maui.KlyTheme.Register"/>
+/// <see cref="SpreadsheetLocales"/> (the 12 locales of the Blazor package) until you set it. Set it once at startup (the way <see cref="Klyroo.UI.Maui.KlyMauiTheme.Register"/>
 /// is used) to change a text or to pin a language. A new instance holds the English texts.
 /// </summary>
 /// <remarks>

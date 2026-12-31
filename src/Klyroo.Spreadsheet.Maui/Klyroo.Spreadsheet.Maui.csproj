@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Klyroo.Spreadsheet.Maui.Tests" />
+    <Using Include="Klyroo.UI" />
     <Using Include="Klyroo.UI.Maui" />
   </ItemGroup>
 

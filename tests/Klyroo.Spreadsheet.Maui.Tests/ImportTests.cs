@@ -129,7 +129,7 @@ public class ImportTests
         var (wizard, _, _) = Start(null);
 
         Assert.Equal(1, wizard.StrokeThickness);
-        Assert.Equal(KlyTheme.Radius * 0.75, ((Microsoft.Maui.Controls.Shapes.RoundRectangle)wizard.StrokeShape!).CornerRadius.TopLeft);
+        Assert.Equal(KlyMauiTheme.Radius * 0.75, ((Microsoft.Maui.Controls.Shapes.RoundRectangle)wizard.StrokeShape!).CornerRadius.TopLeft);
         Assert.Equal(new Thickness(16), wizard.Padding);
         Assert.Equal(LayoutOptions.Fill, wizard.HorizontalOptions);
     }

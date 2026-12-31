@@ -282,7 +282,7 @@ public sealed class ScaleTests : BunitContext
     }
 
     [Fact]
-    public void Answering_a_value_reads_only_the_rows_that_hold_it()
+    public void Answering_a_value_does_not_reparse_unrelated_columns()
     {
         var parsed = 0;
         var importer = new SpreadsheetImporter<ImportRow>(SpreadsheetSchema.For<ImportRow>(sb =>
@@ -295,7 +295,7 @@ public sealed class ScaleTests : BunitContext
 
         importer.AnswerValue("Level", "weird", new SpreadsheetValueAnswer(SpreadsheetValueAnswerAction.Map, "a", "A"));
 
-        Assert.Equal(loaded + 5, parsed);                    // the five rows that hold "weird"
+        Assert.Equal(loaded, parsed);
         Assert.Empty(importer.OpenQuestions);
         Assert.Equal(500, importer.ImportableRows.Count);
     }
