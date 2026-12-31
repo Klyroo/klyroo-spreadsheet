@@ -518,6 +518,25 @@ var schema = SpreadsheetSchema.For<PriceRow>(s =>
 
 `Excel` rounds the numbers that are not whole to 15 significant digits, the precision Excel shows and calculates with. Whole numbers keep every digit (a 16-digit identifier is not rounded), and dates, text and delimited files are not changed. The default, `Exact`, keeps every digit, so a value that needs 16 or 17 digits is not altered behind your back. Headless readers take the same choice: `SpreadsheetXlsxReader.Read(stream, name, SpreadsheetNumberPrecision.Excel)` and `SpreadsheetXlsReader.Read(...)`.
 
+By default an error cell (`#DIV/0!`) is read as its text and a formula that Excel saved without a value as an empty cell. Set `WorkbookReadOptions` of the schema to show them to the user, and to leave out what the workbook hides:
+
+```csharp
+var schema = SpreadsheetSchema.For<PriceRow>(s =>
+{
+    s.WorkbookReadOptions = new SpreadsheetWorkbookReadOptions
+    {
+        ExcelErrorPolicy = SpreadsheetExcelErrorPolicy.TreatAsIssue,
+        UncachedFormulaPolicy = SpreadsheetUncachedFormulaPolicy.Warn,
+        SkipHiddenSheets = true,
+        SkipHiddenRows = true,
+        ExpandMergedCells = true,
+    };
+    s.Column(r => r.Price);
+});
+```
+
+An error then blocks its row with the issue `cell.excel-error`, even in a text column, and a formula without a value gives `cell.formula-uncached`. A file written by a library rather than by Excel often has such formulas: `SpreadsheetUncachedFormulaPolicy.Error` refuses them. When you call a reader yourself, the same findings are in `CellDiagnostics` of the sheet, a `SpreadsheetCellDiagnostic` per cell with its row, its column and its `SpreadsheetCellDiagnosticKind`.
+
 For another format, build a `SpreadsheetWorkbook` yourself, with a `SpreadsheetSheet` per sheet, and call `LoadWorkbook`. `RowNumbers` holds the row number of each entry of `Rows` in the original sheet, which is what the review shows to users and what `ForcedHeaderRow` refers to.
 
 ## Let users paste rows in Blazor
@@ -689,8 +708,8 @@ Goal: draw the import yourself, for example inside a page that already has its o
 }
 
 <button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.All)">All</button>
-<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Invalid)">To fix (@Importer.InvalidRows.Count)</button>
-<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Discarded)">Left out (@Importer.DiscardedRows.Count)</button>
+<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Invalid)">To fix (@Importer.InvalidCount)</button>
+<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Discarded)">Left out (@Importer.DiscardedCount)</button>
 
 <table>
     @foreach (SpreadsheetRow row in Importer.ReviewPageRows)
@@ -743,6 +762,7 @@ Goal: draw the import yourself, for example inside a page that already has its o
 
 - **Columns**: a `SpreadsheetFieldState` says how a column of the schema relates to the file. A `SpreadsheetColumnSuggestion` comes only with a missing column, and is applied only when you call `AssignColumn`. `IgnoreColumn` declares that the file does not have a column. `field.Column` is the `SpreadsheetColumnSchema` you declared, with its label, description, group and options (a `SpreadsheetColumn<TRow, TValue>` when you need its typed default).
 - **Rows**: `SetReviewTab`, `SetReviewLevel` (`SpreadsheetReviewLevel.Blocking` or `Warnings`) and the search filter `ReviewPageRows`, which holds one page, so a long file stays quick to draw.
+- **Counts**: `InvalidCount`, `ImportableCount` and `DiscardedCount` cost nothing to read, whatever the size of the file. `IssueSummary` has a `SpreadsheetIssueSummary` per kind of issue, the most frequent first, with its `RowCount`; pass its `FilterKey` to `SetReviewIssueFilter` to show those rows.
 - **Server checks**: while `ValidationStatus` is `SpreadsheetValidationStatus.Running`, show that the rows are being checked and offer `CancelValidation()`. On `Error`, `ValidationError` holds the message when there is one for the user.
 - **Messages**: `Issue.Message` is English. Call `ResolveIssue` of a `SpreadsheetTexts` for the language of the user, see [Translate the wizard and its messages](#translate-the-wizard-and-its-messages).
 
