@@ -4,7 +4,7 @@
 
 ## Klyroo.Spreadsheet.Core
 
-Static classes and extensions (3) · Classes (11) · Records (20) · Structs (1) · Enums (17) · Delegates (1)
+Static classes and extensions (3) · Classes (11) · Records (23) · Structs (1) · Enums (20) · Delegates (1)
 
 ### Static classes and extensions
 
@@ -41,12 +41,13 @@ Reads a legacy Excel workbook (`.xls`: BIFF8 records inside an OLE2 compound fil
 | :--- | :--- | :--- |
 | `static Read(Stream stream, string fileName)` | `SpreadsheetWorkbook` | Reads a workbook. |
 | `static Read(Stream stream, string fileName, SpreadsheetNumberPrecision numberPrecision)` | `SpreadsheetWorkbook` | Reads a workbook, with its numbers at the given precision. |
+| `static Read(Stream stream, string fileName, SpreadsheetWorkbookReadOptions options)` | `SpreadsheetWorkbook` | Reads a workbook with the given `SpreadsheetWorkbookReadOptions`. |
 
 #### `SpreadsheetXlsxReader`
 
 `Klyroo.Spreadsheet` · service
 
-Reads an Excel workbook in the Office Open XML format (`.xlsx`) into a `SpreadsheetWorkbook`, with the base class library only. Every worksheet becomes a sheet. Shared, inline and formula strings are read as text, numbers keep the invariant culture (the importer reads them whatever the column's decimal mark), booleans become `TRUE` or `FALSE`, and numbers formatted as dates become `yyyy-MM-dd` (with `HH:mm` or `HH:mm:ss` when they have a time). Formulas are not evaluated: the value Excel saved is used. The legacy binary format (`.xls`) is read by `SpreadsheetXlsReader`.
+Reads an Excel workbook in the Office Open XML format (`.xlsx`) into a `SpreadsheetWorkbook`, with the base class library only. Every worksheet becomes a sheet (unless `SpreadsheetWorkbookReadOptions.SkipHiddenSheets` is set). Shared, inline and formula strings are read as text, numbers keep the invariant culture (the importer reads them whatever the column's decimal mark), booleans become `TRUE` or `FALSE`, OOXML strict ISO-8601 dates (`t="d"`) and numbers formatted as dates become `yyyy-MM-dd` (with `HH:mm` or `HH:mm:ss` when they have a time). Formulas are not evaluated: the value Excel saved is used, and uncached formulas or Excel error cells can be surfaced as diagnostics via `SpreadsheetWorkbookReadOptions`. The legacy binary format (`.xls`) is read by `SpreadsheetXlsReader`.
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
@@ -56,6 +57,7 @@ Reads an Excel workbook in the Office Open XML format (`.xlsx`) into a `Spreadsh
 | :--- | :--- | :--- |
 | `static Read(Stream stream, string fileName)` | `SpreadsheetWorkbook` | Reads a workbook. |
 | `static Read(Stream stream, string fileName, SpreadsheetNumberPrecision numberPrecision)` | `SpreadsheetWorkbook` | Reads a workbook, with its numbers at the given precision. |
+| `static Read(Stream stream, string fileName, SpreadsheetWorkbookReadOptions options)` | `SpreadsheetWorkbook` | Reads a workbook with the given `SpreadsheetWorkbookReadOptions`. |
 
 ### Classes
 
@@ -155,7 +157,9 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `CurrentStepKey` | `string` | The key of the wizard step in progress: `file`, `columns`, `values`, `review` or `submit`. |
 | `DefaultMaxRows` (get, set) | `int?` | A row limit that applies when `SpreadsheetSchema.MaxRows` is `null`. `null` (the default) means no limit. `KlySpreadsheetImport` sets it from its `MaxRows` parameter. Rows past the limit are left out with `SpreadsheetDiscardReason.Limit`. |
 | `DisabledRules` | `IReadOnlyList<SpreadsheetDisabledRule>` | The rules the importer stopped evaluating in the current read because their matches kept timing out (see `SpreadsheetSchema.RuleTimeoutLimit`). Values after the rule was stopped were not checked by it. Empty in the normal case. |
+| `DiscardedCount` | `int` | The number of discarded rows (equals `DiscardedRows.Count`), maintained incrementally in O(1). |
 | `DiscardedRows` | `IReadOnlyList<SpreadsheetRow>` | The rows left out of the import for any reason. The list is cached until a row changes. |
+| `EditedCount` | `int` | The number of rows with at least one edited cell, maintained incrementally in O(1). |
 | `EffectiveMaxRows` | `int?` | The row limit in force: `SpreadsheetSchema.MaxRows` when set, otherwise `SpreadsheetImporter.DefaultMaxRows`. `null` when there is no limit. |
 | `Fields` | `IReadOnlyList<SpreadsheetFieldState>` | The mapping state of every schema column, in schema order. |
 | `FileLoaded` | `bool` | Whether a workbook with at least one sheet is loaded. |
@@ -164,11 +168,14 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `HeaderRowIndex` | `int` | The index, within `SpreadsheetSheet.Rows`, of the row used as header. |
 | `HeaderRowNumber` | `int` | The file row number of the header row, for messages to the user. 1 when no file is loaded. |
 | `Headers` | `IReadOnlyList<string>` | The cell text of the header row. |
+| `ImportableCount` | `int` | The number of importable rows (equals `ImportableRows.Count`), maintained incrementally in O(1). |
 | `ImportableRows` | `IReadOnlyList<SpreadsheetRow>` | The rows that would be sent on submit. The list is cached until a row changes. |
 | `ImportedCount` | `int` | How many rows the host accepted so far, across the submit, its retries and its resumptions: `AcceptedRowIndexes.Count`. A retry adds the rows it got accepted and never counts a row twice. |
 | `InspectedRow` | `SpreadsheetRow?` | The row open in the inspector, or `null`. |
 | `InspectedRowIndex` | `int?` | The `SpreadsheetRow.Index` of the row open in the inspector, or `null`. |
+| `InvalidCount` | `int` | The number of non-discarded rows with at least one error (equals `InvalidRows.Count`), maintained incrementally in O(1). |
 | `InvalidRows` | `IReadOnlyList<SpreadsheetRow>` | The rows with at least one error that are not discarded. The list is cached until a row changes. |
+| `IssueSummary` | `IReadOnlyList<SpreadsheetIssueSummary>` | Aggregated counts of distinct rows per issue (`SpreadsheetRowIssue.Field` and `SpreadsheetRowIssue.Code`), ordered by descending row count. Maintained incrementally as rows change. |
 | `LimitedRowCount` | `int` | The number of rows left out because they are past `SpreadsheetImporter.EffectiveMaxRows`. |
 | `Logger` (get, set) | `ILogger?` | Where the importer reports the exceptions your callbacks throw (the row factory, a property setter, a rule predicate or `ValidateRow`). The uploader never sees the text of such an exception, only a generic `row.failed` issue, so this is the one place it goes. One warning per rule, or one for the row callbacks, is written at the end of each read or edit, with the number of rows it failed on and the first exception. `null` (the default) reports nothing. |
 | `MappingLocked` | `bool` | `true` while a submit runs or once some rows were accepted: the column mapping, the sheet, the header row and the answers to value questions are then fixed, because the accepted rows were sent as they were read. Methods that would change them do nothing. `SpreadsheetImporter.ResetSubmit` (or loading another file) unlocks them. |
@@ -186,6 +193,7 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `ReviewPageSize` | `int` | The number of rows `SpreadsheetImporter.ReviewPageRows` returns per page. See `SpreadsheetImporter.SetReviewPageSize`. |
 | `ReviewSearch` | `string` | The text searched in the cells of `SpreadsheetImporter.VisibleReviewRows`. Empty for none. |
 | `ReviewTab` | `SpreadsheetReviewTab` | The row subset selected for `SpreadsheetImporter.VisibleReviewRows`. |
+| `RowCount` | `int` | The total number of data rows after the header, computed in O(1). |
 | `SavedMapping` (get, set) | `SpreadsheetMappingProfile?` | A stored mapping to apply automatically. Whenever a file is loaded, or another sheet or header row is chosen, and the headers match the profile (`SpreadsheetImporter.MatchesMappingProfile`), its column mapping and answers are applied before the rows are read, so the user does not map the same export twice. Setting it while a file is loaded applies it at once when it matches. `null` (the default) applies nothing. |
 | `SavedMappingApplied` | `bool` | `true` when `SpreadsheetImporter.SavedMapping` matched the headers of the loaded file and was applied. |
 | `Schema` | `SpreadsheetSchema` | The schema this importer was created with. |
@@ -198,6 +206,7 @@ The headless import engine. It loads delimited text or a prepared workbook, find
 | `UnusedHeaders` | `IReadOnlyList<string>` | The non-empty headers that no schema column uses. They are not imported. |
 | `ValidationError` | `string?` | The message of a `SpreadsheetUserMessageException` thrown by an async check callback, shown as it is, or `null`. It is `null` too after any other exception (the component then shows a generic text, and the exception is logged through `SpreadsheetImporter.Logger`), so check `SpreadsheetImporter.ValidationStatus` for the failure. |
 | `ValidationStatus` | `SpreadsheetValidationStatus` | The state of the last `SpreadsheetImporter.ValidateAsync` run (or of the check `SpreadsheetImporter.SubmitAsync` ran before sending). |
+| `VisibleReviewRowCount` | `int` | The number of rows matching the current review filters, computed in O(1) when no secondary filter is active. |
 | `VisibleReviewRows` | `IReadOnlyList<SpreadsheetRow>` | The rows to show in a review table: the selected tab, narrowed by the severity filter, the issue filter and the search text. The list is cached until a row or a filter changes, so reading it again is free. |
 
 | Event | Type | Description |
@@ -320,6 +329,7 @@ Describes an import: its columns and the policies for limits, duplicates, existi
 | `RowKeyField` | `string?` | The `SpreadsheetColumnSchema.Key` of the column that identifies a row. It enables the duplicate and existing-record checks. |
 | `RuleTimeoutLimit` | `int` | How many match timeouts one rule may cause in a file before the importer stops evaluating it (a circuit breaker, so a hostile file cannot cost one `SpreadsheetRule.DefaultPatternTimeout` per cell). The rule is then listed once in `SpreadsheetImporter.DisabledRules` and the component shows a notice. Zero or less never stops a rule. |
 | `ValidateBatchSize` | `int` | The number of rows passed to the batched row check per call. Zero or less sends all rows in one call. |
+| `WorkbookReadOptions` | `SpreadsheetWorkbookReadOptions?` | Options passed to `SpreadsheetXlsxReader` and `SpreadsheetXlsReader` by `SpreadsheetImporter.LoadFileAsync`. When `null` (the default), `SpreadsheetWorkbookReadOptions.Default` is used with `SpreadsheetSchema.NumberPrecision`. |
 
 | Method | Returns | Description |
 | :--- | :--- | :--- |
@@ -369,6 +379,7 @@ Declares the columns and policies of a `SpreadsheetSchema`. Columns are declared
 | `ValidateBatchSize` (get, set) | `int` | The number of rows passed to `SpreadsheetSchemaBuilder.ValidateRowsAsync` per call. Zero or less sends all rows in one call. Defaults to 500. |
 | `ValidateRow` (get, set) | `Func<TRow, IReadOnlyList<SpreadsheetRowIssue>>?` | A cross-field check run on every row after the column rules. See `SpreadsheetSchema.ValidateRow`. |
 | `ValidateRowsAsync` (get, set) | `Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetIndexedIssue>?>>?` | A batched check that needs the host. See `SpreadsheetSchema.ValidateRowsAsync`. |
+| `WorkbookReadOptions` (get, set) | `SpreadsheetWorkbookReadOptions?` | Options controlling how `SpreadsheetImporter.LoadFileAsync` reads `.xlsx` and `.xls` workbooks (hidden sheets/rows, merged cells, Excel errors, uncached formulas and number precision). See `SpreadsheetSchema.WorkbookReadOptions`. |
 
 | Method | Returns | Description |
 | :--- | :--- | :--- |
@@ -386,6 +397,23 @@ Throw it from a callback of the import (the submit, an async check) when the tex
 | `SpreadsheetUserMessageException(string message)` | Creates the exception. |
 
 ### Records
+
+#### `SpreadsheetCellDiagnostic`
+
+`Klyroo.Spreadsheet` · record
+
+A workbook-level problem detected on a specific cell while reading an `.xlsx` or `.xls` file.
+
+| Constructor | Description |
+| :--- | :--- |
+| `SpreadsheetCellDiagnostic(int RowNumber, int ColumnIndex, SpreadsheetCellDiagnosticKind Kind, string? RawText = null)` | A workbook-level problem detected on a specific cell while reading an `.xlsx` or `.xls` file. |
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `ColumnIndex` (init) | `int` | The 0-based column index in the sheet row. |
+| `Kind` (init) | `SpreadsheetCellDiagnosticKind` | What problem was detected. |
+| `RawText` (init) | `string?` | The raw error text (for example `#DIV/0!`) or formula text, when available. |
+| `RowNumber` (init) | `int` | The 1-based row number in the source file (matches `SpreadsheetSheet.RowNumbers`). |
 
 #### `SpreadsheetCellView`
 
@@ -474,6 +502,24 @@ An issue found by `ValidateRowsAsync`, with the row it belongs to.
 | :--- | :--- | :--- |
 | `Issue` (init) | `SpreadsheetRowIssue` | The issue added to that row. Only `SpreadsheetIssueLevel.Error` blocks the row. |
 | `RowIndex` (init) | `int` | The `SpreadsheetRow.Index` of the row. |
+
+#### `SpreadsheetIssueSummary`
+
+`Klyroo.Spreadsheet` · record
+
+Aggregated count of rows affected by one issue kind (`SpreadsheetIssueSummary.Field` and `SpreadsheetIssueSummary.Code`).
+
+| Constructor | Description |
+| :--- | :--- |
+| `SpreadsheetIssueSummary(string? Field, string Code, SpreadsheetIssueLevel Level, int RowCount)` | Aggregated count of rows affected by one issue kind (`SpreadsheetIssueSummary.Field` and `SpreadsheetIssueSummary.Code`). |
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `Code` (init) | `string` | The stable issue code, such as `required`, `number`, `cell.excel-error` or `row.duplicate`. |
+| `Field` (init) | `string?` | The column key the issue relates to, or `null` for whole-row issues. |
+| `FilterKey` | `string` | The filter key accepted by `SpreadsheetImporter.SetReviewIssueFilter` (`fieldKey\|code` or `\|code`). |
+| `Level` (init) | `SpreadsheetIssueLevel` | The highest severity observed among rows carrying this issue. |
+| `RowCount` (init) | `int` | The number of distinct rows carrying at least one issue with this `Field` and `Code`. |
 
 #### `SpreadsheetMappingApplyResult`
 
@@ -669,7 +715,9 @@ One sheet of a workbook, as rows of cell text.
 
 | Property | Type | Description |
 | :--- | :--- | :--- |
+| `CellDiagnostics` (init) | `IReadOnlyList<SpreadsheetCellDiagnostic>?` | Workbook-level cell diagnostics (such as Excel error cells or uncached formulas) recorded by the workbook reader when enabled through `SpreadsheetWorkbookReadOptions`. |
 | `ColumnsLeftOut` (init) | `bool` | `true` when a row of the file had more than `SpreadsheetSheet.MaxColumns` cells and `SpreadsheetImporter.ParseDelimitedSheet` kept only the first `SpreadsheetSheet.MaxColumns`. The readers of `.xlsx` and `.xls` files never set it: such a workbook cannot have more columns. |
+| `IsHidden` (init) | `bool` | `true` when the worksheet was marked hidden or very-hidden in the workbook. |
 | `Name` (init) | `string` | The sheet name. |
 | `RowNumbers` (init) | `IReadOnlyList<int>` | The 1-based row number in the source file of each entry of `Rows`, so the same index in both lists describes one row. |
 | `Rows` (init) | `IReadOnlyList<IReadOnlyList<string>>` | The non-empty rows, each a list of trimmed cell text. |
@@ -751,6 +799,22 @@ A parsed file made of one or more sheets. Build one yourself to import a format 
 | `Name` (init) | `string` | The file name, shown by the component. |
 | `Sheets` (init) | `IReadOnlyList<SpreadsheetSheet>` | The sheets of the file. |
 
+#### `SpreadsheetWorkbookReadOptions`
+
+`Klyroo.Spreadsheet` · record
+
+Options controlling how `SpreadsheetXlsxReader` and `SpreadsheetXlsReader` read Excel workbooks.
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `static Default` | `SpreadsheetWorkbookReadOptions` | The default read options: exact binary numbers, all sheets and rows kept, merged cells left unexpanded, Excel error cells kept as raw text, and uncached formulas ignored. |
+| `ExcelErrorPolicy` (init) | `SpreadsheetExcelErrorPolicy` | How Excel error cells (`t="e"`, `#REF!`, `#DIV/0!`, `#VALUE!`, `#N/A`, `#NAME?`, `#NUM!`, `#NULL!`) are handled. Defaults to `SpreadsheetExcelErrorPolicy.KeepRaw`. |
+| `ExpandMergedCells` (init) | `bool` | When `true`, the top-left value (and any cell diagnostic) of each merged range is copied into every cell of the merged range, bounded by the reader's cell budget. |
+| `NumberPrecision` (init) | `SpreadsheetNumberPrecision` | How number cells are read: every digit Excel stored (`SpreadsheetNumberPrecision.Exact`) or the 15 significant digits Excel shows (`SpreadsheetNumberPrecision.Excel`). |
+| `SkipHiddenRows` (init) | `bool` | When `true`, rows marked hidden in the worksheet are skipped. |
+| `SkipHiddenSheets` (init) | `bool` | When `true`, hidden and very-hidden worksheets are skipped instead of included in `SpreadsheetWorkbook.Sheets`. |
+| `UncachedFormulaPolicy` (init) | `SpreadsheetUncachedFormulaPolicy` | How formula cells without a cached value are handled. Defaults to `SpreadsheetUncachedFormulaPolicy.Ignore`. |
+
 ### Structs
 
 #### `SpreadsheetParseResult<TValue>`
@@ -771,6 +835,18 @@ The outcome of a `SpreadsheetParser`: a value or an error message.
 | `static Ok(TValue value)` | `SpreadsheetParseResult<TValue>` | The text was read as `value`. |
 
 ### Enums
+
+#### `SpreadsheetCellDiagnosticKind`
+
+`Klyroo.Spreadsheet` · enum
+
+What kind of workbook-level problem a reader found on a cell.
+
+| Value | Description |
+| :--- | :--- |
+| `ExcelError` | The cell held an Excel error value (such as `#REF!`, `#DIV/0!`, `#VALUE!`, `#N/A`, `#NAME?`). |
+| `UncachedFormulaWarning` | The cell held a formula with no cached value, reported as a warning. |
+| `UncachedFormulaError` | The cell held a formula with no cached value, reported as an error. |
 
 #### `SpreadsheetColumnKind`
 
@@ -835,6 +911,18 @@ How rows that share the same `SpreadsheetSchema.RowKeyField` value inside one fi
 | `Error` | Every row of the duplicated key gets a blocking issue (code `row.duplicate`), so none of them is importable until you edit or discard some. |
 | `KeepFirst` | Keep the first row of each key and leave out the others (discard reason `SpreadsheetDiscardReason.Duplicate`). |
 | `KeepLast` | Keep the last row of each key and leave out the others (discard reason `SpreadsheetDiscardReason.Duplicate`). |
+
+#### `SpreadsheetExcelErrorPolicy`
+
+`Klyroo.Spreadsheet` · enum
+
+What a workbook reader and `SpreadsheetImporter` do when an Excel cell holds an error value (`#REF!`, `#DIV/0!`, `#VALUE!`, `#N/A`, `#NAME?`, `#NUM!`, `#NULL!`).
+
+| Value | Description |
+| :--- | :--- |
+| `TreatAsIssue` | Record the error cell on the sheet so `SpreadsheetImporter` raises a typed `cell.excel-error` error issue on that cell (even in a text column). The cell keeps its raw error text for display. |
+| `TreatAsEmpty` | Replace the error cell with empty text (`""`), as if the cell were blank. |
+| `KeepRaw` | Keep the raw error text (such as `#DIV/0!`) as a plain cell string, with no special issue. This is the default when no read options are set. |
 
 #### `SpreadsheetExistingAction`
 
@@ -945,6 +1033,18 @@ Where `SpreadsheetImporter.SubmitAsync` is in its lifecycle.
 | `Done` | The last submit finished. Rows may still have been rejected, see `SpreadsheetImporter.RejectedCount`. |
 | `Error` | The submit callback threw. `SpreadsheetImporter.SubmitError` holds the message when it was meant for the uploader (`SpreadsheetUserMessageException`); any other exception goes to `SpreadsheetImporter.Logger`. The rows accepted before the failure stay accepted, and `SpreadsheetImporter.SubmitAsync` resumes with the rest. |
 | `Cancelled` | The submit was cancelled, through `SpreadsheetImporter.CancelSubmit` or the token given to `SpreadsheetImporter.SubmitAsync`. The rows accepted so far stay accepted, and `SpreadsheetImporter.SubmitAsync` resumes with the rest. |
+
+#### `SpreadsheetUncachedFormulaPolicy`
+
+`Klyroo.Spreadsheet` · enum
+
+What a workbook reader and `SpreadsheetImporter` do when a formula cell has no cached value (for example `<f>` without `<v>` in `.xlsx`).
+
+| Value | Description |
+| :--- | :--- |
+| `Warn` | Record the uncached formula on the sheet so `SpreadsheetImporter` raises a `cell.formula-uncached` warning issue on that cell. |
+| `Error` | Record the uncached formula on the sheet so `SpreadsheetImporter` raises a `cell.formula-uncached` error issue on that cell, blocking the row. |
+| `Ignore` | Ignore uncached formulas and read them as empty text, with no issue. This is the default when no read options are set. |
 
 #### `SpreadsheetUnknownValuePolicy`
 
