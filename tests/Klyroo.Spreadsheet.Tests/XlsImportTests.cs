@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Klyroo.Spreadsheet.Tests;
 
-public sealed class XlsImportTests : BunitContext
+public sealed class XlsImportTests : SpreadsheetComponentTests
 {
     private static SpreadsheetSchema<ImportRow> PriceSchema() => SpreadsheetSchema.For<ImportRow>(sb =>
         {

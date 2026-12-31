@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Klyroo.Spreadsheet.Tests;
 
-public sealed class ReviewAccessibilityTests : BunitContext
+public sealed class ReviewAccessibilityTests : SpreadsheetComponentTests
 {
     public ReviewAccessibilityTests()
     {
@@ -43,10 +43,10 @@ public sealed class ReviewAccessibilityTests : BunitContext
     [Theory]
     [InlineData("Enter", "40")]
     [InlineData("Escape", "36")]
-    public void Enter_and_Escape_give_the_focus_back_to_the_cell(string key, string expectedAge)
+    public void Without_the_grid_keys_Enter_and_Escape_give_the_focus_back_to_the_cell(string key, string expectedAge)
     {
         var importer = ReviewOf("Name;Age\nAda;36");
-        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer).Add(x => x.KeyboardNavigation, SpreadsheetKeyboardNavigation.None));
         cut.Find("[data-slot=spreadsheet-cell][data-field=age] [data-slot=spreadsheet-cell-trigger]").Click();
 
         cut.Find("[data-slot=spreadsheet-cell-editor]").Input("40");
@@ -152,7 +152,7 @@ public sealed class ReviewAccessibilityTests : BunitContext
     public void Moving_through_the_pages_keeps_the_references_of_one_page_and_the_focus_still_comes_back()
     {
         var importer = ReviewOf("Name;Age\n" + string.Join('\n', Enumerable.Range(0, 120).Select(i => $"P{i};{i}")));
-        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer).Add(x => x.KeyboardNavigation, SpreadsheetKeyboardNavigation.None));
         var perPage = importer.ReviewPageSize * importer.Fields.Count;
         Assert.Equal(perPage, CellReferences(cut));
 

@@ -32,7 +32,8 @@ public abstract class SpreadsheetSchema
         int lookupBatchSize,
         char? delimiter = null,
         Encoding? encoding = null,
-        SpreadsheetNumberPrecision numberPrecision = SpreadsheetNumberPrecision.Exact)
+        SpreadsheetNumberPrecision numberPrecision = SpreadsheetNumberPrecision.Exact,
+        SpreadsheetWorkbookReadOptions? workbookReadOptions = null)
     {
         Key = key;
         Accept = accept;
@@ -51,6 +52,7 @@ public abstract class SpreadsheetSchema
         Delimiter = delimiter;
         Encoding = encoding;
         NumberPrecision = numberPrecision;
+        WorkbookReadOptions = workbookReadOptions;
     }
 
     /// <summary>A name for the import. The component uses it to name the downloads and a saved mapping profile is tied to it.</summary>
@@ -100,6 +102,17 @@ public abstract class SpreadsheetSchema
     /// </summary>
     public SpreadsheetNumberPrecision NumberPrecision { get; }
 
+    /// <summary>
+    /// Options passed to <see cref="SpreadsheetXlsxReader"/> and <see cref="SpreadsheetXlsReader"/> by <see cref="SpreadsheetImporter.LoadFileAsync"/>.
+    /// When <see langword="null"/> (the default), <see cref="SpreadsheetWorkbookReadOptions.Default"/> is used with <see cref="NumberPrecision"/>.
+    /// </summary>
+    public SpreadsheetWorkbookReadOptions? WorkbookReadOptions { get; }
+
+    internal SpreadsheetWorkbookReadOptions EffectiveWorkbookReadOptions =>
+        WorkbookReadOptions ?? (NumberPrecision == SpreadsheetNumberPrecision.Exact
+            ? SpreadsheetWorkbookReadOptions.Default
+            : new SpreadsheetWorkbookReadOptions { NumberPrecision = NumberPrecision });
+
     /// <summary>The position of the row key column in <see cref="Columns"/>, or -1 when there is no row key.</summary>
     internal int RowKeyIndex { get; }
 
@@ -115,6 +128,8 @@ public abstract class SpreadsheetSchema
     internal abstract IReadOnlyList<SpreadsheetRowIssue>? CheckRow(object?[] values, out Exception? failure);
     internal abstract bool HasSubmit { get; }
     internal abstract Task<IReadOnlyList<SpreadsheetRejectedRow>?> SubmitBatchAsync(IReadOnlyList<SpreadsheetRow> batch, CancellationToken cancellationToken);
+    internal abstract bool HasRollback { get; }
+    internal abstract Task RollbackRowsAsync(IReadOnlyList<SpreadsheetRow> rows, CancellationToken cancellationToken);
     internal abstract bool HasValidateRowsAsync { get; }
     internal abstract Task<IReadOnlyList<SpreadsheetIndexedIssue>?> ValidateRowsBatchAsync(IReadOnlyList<SpreadsheetRow> batch, CancellationToken cancellationToken);
     internal abstract bool HasLookupExisting { get; }
@@ -161,7 +176,7 @@ public sealed class SpreadsheetSchema<TRow> : SpreadsheetSchema where TRow : cla
 
     internal SpreadsheetSchema(SpreadsheetSchemaSettings<TRow> s, SpreadsheetColumn<TRow>[] columns)
         : base(s.Key, s.Accept, s.MaxRows, s.ForcedSheet, s.ForcedHeaderRow, columns, s.RowKeyField, s.Duplicates, s.ExistingAction,
-            s.RuleTimeoutLimit, s.BatchSize, s.ValidateBatchSize, s.LookupBatchSize, s.Delimiter, s.Encoding, s.NumberPrecision)
+            s.RuleTimeoutLimit, s.BatchSize, s.ValidateBatchSize, s.LookupBatchSize, s.Delimiter, s.Encoding, s.NumberPrecision, s.WorkbookReadOptions)
     {
         _factory = s.Factory;
         _typedColumns = columns;
@@ -169,6 +184,7 @@ public sealed class SpreadsheetSchema<TRow> : SpreadsheetSchema where TRow : cla
         ValidateRow = s.ValidateRow;
         OnSubmit = s.OnSubmit;
         OnSubmitAsync = s.OnSubmitAsync;
+        OnRollbackAsync = s.OnRollbackAsync;
         ValidateRowsAsync = s.ValidateRowsAsync;
         LookupExistingRecordsAsync = s.LookupExistingRecordsAsync;
     }
@@ -181,6 +197,13 @@ public sealed class SpreadsheetSchema<TRow> : SpreadsheetSchema where TRow : cla
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmit { get; }
     /// <summary>The cancellable form of <see cref="OnSubmit"/>: it also receives a <see cref="CancellationToken"/> that is cancelled by <see cref="SpreadsheetImporter.CancelSubmit"/> (the Cancel button of the component) or by the token passed to <see cref="SpreadsheetImporter.SubmitAsync"/>. A batch that throws <see cref="OperationCanceledException"/> counts as not accepted, so make the call safe to repeat. When both are set, this one is used.</summary>
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmitAsync { get; }
+    /// <summary>
+    /// Removes what a submit saved before it stopped, for an import that is all or nothing. When a batch throws or the submit is cancelled, it receives once the rows that the earlier batches of that submit saved, in row order, before the submit ends.
+    /// The batch that failed is not among them: its own callback knows what it did, so make that call atomic. Rows saved by an earlier submit are not either. Not set by default: the rows stay saved and the next submit resumes with the rest.
+    /// When it finishes, the rows count as not imported and the next submit sends them again. When it throws or is cancelled, the importer cannot know what it removed: the rows stay accepted, so they are never saved twice, the exception goes to <see cref="SpreadsheetImporter.Logger"/>, and <see cref="SpreadsheetSubmitReport.Rollback"/> says so. <see cref="SpreadsheetImporter.RollbackAsync"/> calls it again.
+    /// Its token is cancelled by the token given to <see cref="SpreadsheetImporter.SubmitAsync"/>, unless that is what stopped the submit, and never by <see cref="SpreadsheetImporter.CancelSubmit"/>: a second click on Cancel must not leave half an import. Set a time limit of your own.
+    /// </summary>
+    public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task>? OnRollbackAsync { get; }
     /// <summary>A batched check that needs the host, for example "do these SKUs exist". It receives rows that are not discarded and have no error, <see cref="SpreadsheetSchema.ValidateBatchSize"/> at a time, and returns the issues it found with the index of their row, or <see langword="null"/> or an empty list for none. See <see cref="SpreadsheetImporter.ValidateAsync"/> for when it runs.</summary>
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetIndexedIssue>?>>? ValidateRowsAsync { get; }
     /// <summary>Looks up existing records by key on demand, instead of loading them all into <see cref="ExistingRecords"/>. It receives the distinct row key texts of the file, <see cref="SpreadsheetSchema.LookupBatchSize"/> at a time, and returns the records found by key (keys it does not return are new). A row matches when its key text equals a returned key under the dictionary's own comparer, like <see cref="ExistingRecords"/>. Needs a row key. See <see cref="SpreadsheetImporter.ValidateAsync"/> for when it runs.</summary>
@@ -243,6 +266,11 @@ public sealed class SpreadsheetSchema<TRow> : SpreadsheetSchema where TRow : cla
         return Task.FromResult<IReadOnlyList<SpreadsheetRejectedRow>?>(null);
     }
 
+    internal override bool HasRollback => OnRollbackAsync is not null;
+
+    internal override Task RollbackRowsAsync(IReadOnlyList<SpreadsheetRow> rows, CancellationToken cancellationToken) =>
+        OnRollbackAsync is { } rollback ? rollback(ToTyped(rows), cancellationToken) : Task.CompletedTask;
+
     internal override bool HasValidateRowsAsync => ValidateRowsAsync is not null;
 
     internal override Task<IReadOnlyList<SpreadsheetIndexedIssue>?> ValidateRowsBatchAsync(IReadOnlyList<SpreadsheetRow> batch, CancellationToken cancellationToken) =>
@@ -279,10 +307,12 @@ internal sealed class SpreadsheetSchemaSettings<TRow> where TRow : class
     public char? Delimiter { get; init; }
     public Encoding? Encoding { get; init; }
     public SpreadsheetNumberPrecision NumberPrecision { get; init; }
+    public SpreadsheetWorkbookReadOptions? WorkbookReadOptions { get; init; }
     public IReadOnlyDictionary<string, TRow>? ExistingRecords { get; init; }
     public Func<TRow, IReadOnlyList<SpreadsheetRowIssue>>? ValidateRow { get; init; }
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmit { get; init; }
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmitAsync { get; init; }
+    public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task>? OnRollbackAsync { get; init; }
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetIndexedIssue>?>>? ValidateRowsAsync { get; init; }
     public Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, TRow>>>? LookupExistingRecordsAsync { get; init; }
 }
@@ -325,6 +355,8 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
     public Encoding? Encoding { get; set; }
     /// <summary>How the numbers of an Excel workbook are read: every digit (<see cref="SpreadsheetNumberPrecision.Exact"/>, the default) or the 15 significant digits Excel shows (<see cref="SpreadsheetNumberPrecision.Excel"/>). See <see cref="SpreadsheetSchema.NumberPrecision"/>.</summary>
     public SpreadsheetNumberPrecision NumberPrecision { get; set; }
+    /// <summary>Options controlling how <see cref="SpreadsheetImporter.LoadFileAsync"/> reads <c>.xlsx</c> and <c>.xls</c> workbooks (hidden sheets/rows, merged cells, Excel errors, uncached formulas and number precision). See <see cref="SpreadsheetSchema.WorkbookReadOptions"/>.</summary>
+    public SpreadsheetWorkbookReadOptions? WorkbookReadOptions { get; set; }
     /// <summary>Records that already exist, keyed by the row key text. Needs <see cref="RowKey"/>. See <see cref="SpreadsheetSchema{TRow}.ExistingRecords"/>.</summary>
     public IReadOnlyDictionary<string, TRow>? ExistingRecords { get; set; }
     /// <summary>A cross-field check run on every row after the column rules. See <see cref="SpreadsheetSchema{TRow}.ValidateRow"/>.</summary>
@@ -333,6 +365,8 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmit { get; set; }
     /// <summary>The cancellable form of <see cref="OnSubmit"/>. See <see cref="SpreadsheetSchema{TRow}.OnSubmitAsync"/>.</summary>
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmitAsync { get; set; }
+    /// <summary>Removes what a submit saved before it stopped, for an import that is all or nothing. See <see cref="SpreadsheetSchema{TRow}.OnRollbackAsync"/>.</summary>
+    public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task>? OnRollbackAsync { get; set; }
     /// <summary>A batched check that needs the host. See <see cref="SpreadsheetSchema{TRow}.ValidateRowsAsync"/>.</summary>
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, CancellationToken, Task<IReadOnlyList<SpreadsheetIndexedIssue>?>>? ValidateRowsAsync { get; set; }
     /// <summary>Looks up existing records by key on demand. See <see cref="SpreadsheetSchema{TRow}.LookupExistingRecordsAsync"/>.</summary>
@@ -438,14 +472,22 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
             Delimiter = Delimiter is { } delimiter ? SpreadsheetImporter.CheckDelimiter(delimiter, nameof(Delimiter)) : null,
             Encoding = Encoding,
             NumberPrecision = Enum.IsDefined(NumberPrecision) ? NumberPrecision : throw new ArgumentOutOfRangeException(nameof(NumberPrecision), NumberPrecision, "Not a value of SpreadsheetNumberPrecision."),
+            WorkbookReadOptions = ValidateReadOptions(WorkbookReadOptions),
             ExistingRecords = ExistingRecords,
             ValidateRow = ValidateRow,
             OnSubmit = OnSubmit,
             OnSubmitAsync = OnSubmitAsync,
+            OnRollbackAsync = OnRollbackAsync,
             ValidateRowsAsync = ValidateRowsAsync,
             LookupExistingRecordsAsync = LookupExistingRecordsAsync,
         },
         [.. _columns]);
+
+    private static SpreadsheetWorkbookReadOptions? ValidateReadOptions(SpreadsheetWorkbookReadOptions? options)
+    {
+        options?.Validate();
+        return options;
+    }
 
     // One option per distinct value of an enum column that has no options of its own: the first declared name of the value is its text and, in words, its label.
     // The other names of the same value (an alias such as Medium = Normal) stay accepted as aliases of that option, so a file that uses them still matches.

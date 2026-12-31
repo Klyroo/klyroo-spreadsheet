@@ -70,8 +70,36 @@ internal static class SpreadsheetDateFormats
         // Below the last second of 9999-12-31, so rounding to the second cannot leave the range of DateTime.
         if (serial < 0 || serial >= 2958465.99999) return null;
         var date = DateTime.FromOADate(serial);
-        // Round to the second: Excel stores times as fractions of a day.
-        date = new DateTime(date.Ticks + TimeSpan.TicksPerSecond / 2 - (date.Ticks + TimeSpan.TicksPerSecond / 2) % TimeSpan.TicksPerSecond, DateTimeKind.Unspecified);
+        return FormatDateTime(date);
+    }
+
+    // The ISO 8601 forms a strict workbook writes in a t="d" cell, without an offset.
+    private static readonly string[] IsoDateTimes = ["yyyy-MM-dd", "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm:ss.FFFFFFF"];
+    private static readonly string[] IsoTimes = ["HH:mm", "HH:mm:ss", "HH:mm:ss.FFFFFFF"];
+
+    // The value of a t="d" cell (OOXML strict) in the yyyy-MM-dd / yyyy-MM-dd HH:mm(:ss) shape FormatSerial gives, and a time alone as
+    // HH:mm(:ss). A UTC mark is dropped, because a cell has no time zone. An offset that is not UTC, and text that is no ISO date, are
+    // kept as they are for the parser of the column: reading them here would shift the time or guess the order of day and month.
+    internal static string FormatIsoDate(string raw)
+    {
+        var trimmed = raw.Trim();
+        var text = trimmed.EndsWith('Z') || trimmed.EndsWith('z') ? trimmed[..^1] : trimmed;
+        if (DateTime.TryParseExact(text, IsoDateTimes, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return FormatDateTime(date);
+        if (TimeOnly.TryParseExact(text.StartsWith('T') ? text[1..] : text, IsoTimes, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+        {
+            return time.ToString(time.Second == 0 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+        return trimmed;
+    }
+
+    private static string FormatDateTime(DateTime date)
+    {
+        // Round to the second: Excel stores times as fractions of a day. The last second of 9999-12-31 has none after it.
+        if (date.Ticks < DateTime.MaxValue.Ticks - TimeSpan.TicksPerSecond)
+        {
+            var ticks = date.Ticks + TimeSpan.TicksPerSecond / 2;
+            date = new DateTime(ticks - ticks % TimeSpan.TicksPerSecond, DateTimeKind.Unspecified);
+        }
         if (date.TimeOfDay == TimeSpan.Zero) return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return date.Second == 0
             ? date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)

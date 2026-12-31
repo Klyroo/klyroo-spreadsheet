@@ -10,11 +10,13 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
 {
     private readonly KlySpreadsheetImport _owner;
     private readonly KlyInput _search = new() { ReturnType = ReturnType.Search, Size = KlySize.Sm };
+    private readonly ImportReplacePanel _replace;
     private bool _syncingSearch;
 
     public ImportReviewStep(KlySpreadsheetImport owner)
     {
         _owner = owner;
+        _replace = new ImportReplacePanel(owner);
         Spacing = 12;
         _search.TextChanged += (_, e) =>
         {
@@ -35,6 +37,8 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     public KlySelect? LevelSelect { get; private set; }
     public KlySelect? IssueSelect { get; private set; }
     public KlyInput Search => _search;
+    public KlyButton? ReplaceToggle { get; private set; }
+    public ImportReplacePanel ReplacePanel => _replace;
     public Grid? Table { get; private set; }
     public IReadOnlyList<(SpreadsheetRow Row, CheckBox Select, Label Number, Border Status)> Rows { get; private set; } = [];
     public IReadOnlyList<(SpreadsheetRow Row, string FieldKey, View Cell)> Cells { get; private set; } = [];
@@ -57,6 +61,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         ImportableCount = InvalidCount = DiscardedCount = null;
         Tabs = [];
         LevelSelect = IssueSelect = null;
+        ReplaceToggle = null;
         Table = null;
         Rows = [];
         Cells = [];
@@ -79,9 +84,9 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         BuildStats(importer, texts);
         BuildToolbar(importer, texts);
 
-        if (importer.InvalidRows.Count > 0)
+        if (importer.InvalidCount > 0)
         {
-            var download = SheetUi.Button(texts.DownloadInvalidRows(importer.InvalidRows.Count), ButtonVariant.Outline, KlyColor.Neutral, () => _ = _owner.DownloadInvalidRowsAsync());
+            var download = SheetUi.Button(texts.DownloadInvalidRows(importer.InvalidCount), KlyButtonVariant.Outline, KlyColor.Neutral, () => _ = _owner.DownloadInvalidRowsAsync());
             download.HorizontalOptions = LayoutOptions.Start;
             InvalidDownload = download;
             Children.Add(download);
@@ -109,7 +114,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             _ => importer.ValidationError is { Length: > 0 } error ? texts.CheckFailed(error) : texts.CheckFailedGeneric,
         };
         var row = new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center };
-        ValidationLabel = SheetUi.Text(text, 12, KlyTheme.TextMuted);
+        ValidationLabel = SheetUi.Text(text, 12, KlyMauiTheme.TextMuted);
         ValidationLabel.VerticalOptions = LayoutOptions.Center;
         row.Add(ValidationLabel);
         if (importer.ValidationStatus == SpreadsheetValidationStatus.Running) row.Add(SheetUi.Link(texts.Cancel, importer.CancelValidation));
@@ -124,18 +129,18 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         {
             valueLabel = SheetUi.Text(value.ToString("N0", CultureInfo.CurrentCulture), 18, color, FontAttributes.Bold, LineBreakMode.NoWrap);
             valueLabel.VerticalOptions = LayoutOptions.Center;
-            var caption = SheetUi.Text(label, 12, KlyTheme.TextMuted);
+            var caption = SheetUi.Text(label, 12, KlyMauiTheme.TextMuted);
             caption.VerticalOptions = LayoutOptions.Center;
-            var tile = SheetUi.Card(new HorizontalStackLayout { Spacing = 6, Children = { valueLabel, caption } }, 12, KlyTheme.BackgroundMuted);
+            var tile = SheetUi.Card(new HorizontalStackLayout { Spacing = 6, Children = { valueLabel, caption } }, 12, KlyMauiTheme.BackgroundMuted);
             tile.Margin = new Thickness(0, 0, 8, 8);
             FlexLayout.SetGrow(tile, 1);
             FlexLayout.SetBasis(tile, new Microsoft.Maui.Layouts.FlexBasis(130f, false));
             SemanticProperties.SetDescription(tile, $"{value} {label}");
             return tile;
         }
-        tiles.Add(Tile(importer.ImportableRows.Count, SheetUi.TextOf(KlyColor.Success), texts.RowsToImport, out var importable));
-        tiles.Add(Tile(importer.InvalidRows.Count, importer.InvalidRows.Count > 0 ? SheetUi.TextOf(KlyColor.Error) : KlyTheme.TextHighlighted, texts.RowsWithErrors, out var invalid));
-        tiles.Add(Tile(importer.DiscardedRows.Count, KlyTheme.TextHighlighted, texts.RowsLeftOut, out var discarded));
+        tiles.Add(Tile(importer.ImportableCount, SheetUi.TextOf(KlyColor.Success), texts.RowsToImport, out var importable));
+        tiles.Add(Tile(importer.InvalidCount, importer.InvalidCount > 0 ? SheetUi.TextOf(KlyColor.Error) : KlyMauiTheme.TextHighlighted, texts.RowsWithErrors, out var invalid));
+        tiles.Add(Tile(importer.DiscardedCount, KlyMauiTheme.TextHighlighted, texts.RowsLeftOut, out var discarded));
         ImportableCount = importable;
         InvalidCount = invalid;
         DiscardedCount = discarded;
@@ -152,15 +157,15 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             var active = importer.ReviewTab == tab;
             var label = tab switch
             {
-                SpreadsheetReviewTab.Importable => texts.TabImportable(importer.ImportableRows.Count),
-                SpreadsheetReviewTab.Invalid => texts.TabInvalid(importer.InvalidRows.Count),
-                SpreadsheetReviewTab.Discarded => texts.TabDiscarded(importer.DiscardedRows.Count),
-                _ => texts.TabAll(importer.AllRows.Count),
+                SpreadsheetReviewTab.Importable => texts.TabImportable(importer.ImportableCount),
+                SpreadsheetReviewTab.Invalid => texts.TabInvalid(importer.InvalidCount),
+                SpreadsheetReviewTab.Discarded => texts.TabDiscarded(importer.DiscardedCount),
+                _ => texts.TabAll(importer.RowCount),
             };
-            var chip = new Border { StrokeThickness = 0, Padding = new Thickness(10, 0), MinimumHeightRequest = 40, Margin = new Thickness(0, 0, 4, 4), Content = SheetUi.Text(label, 12, active ? KlyTheme.TextHighlighted : KlyTheme.TextMuted, FontAttributes.Bold, LineBreakMode.NoWrap) };
-            chip.SetRadius(KlyTheme.RadiusOf(1));
+            var chip = new Border { StrokeThickness = 0, Padding = new Thickness(10, 0), MinimumHeightRequest = 40, Margin = new Thickness(0, 0, 4, 4), Content = SheetUi.Text(label, 12, active ? KlyMauiTheme.TextHighlighted : KlyMauiTheme.TextMuted, FontAttributes.Bold, LineBreakMode.NoWrap) };
+            chip.SetRadius(KlyMauiTheme.RadiusOf(1));
             ((Label)chip.Content).VerticalOptions = LayoutOptions.Center;
-            if (active) chip.SetThemeColor(VisualElement.BackgroundColorProperty, KlyTheme.BackgroundMuted);
+            if (active) chip.SetThemeColor(VisualElement.BackgroundColorProperty, KlyMauiTheme.BackgroundMuted);
             SemanticProperties.SetDescription(chip, label);
             SemanticProperties.SetHint(chip, active ? texts.Selected : null);
             var current = tab;
@@ -197,6 +202,14 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             IssueSelect = issue;
             filters.Add(issue);
         }
+        var canReplace = _owner.FindAndReplace && ImportReplacePanel.Columns(importer).Any();
+        if (canReplace)
+        {
+            var toggle = SheetUi.Button(texts.FindAndReplace, KlyButtonVariant.Outline, KlyColor.Neutral, _replace.Toggle);
+            toggle.Margin = new Thickness(0, 0, 8, 8);
+            ReplaceToggle = toggle;
+            filters.Add(toggle);
+        }
         Children.Add(filters);
 
         _search.Placeholder = texts.SearchPlaceholder;
@@ -212,6 +225,17 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         }
         DisplayDetach(_search);
         Children.Add(_search);
+
+        if (canReplace)
+        {
+            _replace.Refresh();
+            DisplayDetach(_replace);
+            Children.Add(_replace);
+        }
+        else
+        {
+            _replace.Close();
+        }
     }
 
     private static void DisplayDetach(View view)
@@ -222,7 +246,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     private Border BuildSelectionBar(SpreadsheetImporter importer, SpreadsheetTexts texts)
     {
         var row = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
-        var count = SheetUi.Text(texts.SelectedCount(importer.SelectedRowIndexes.Count), 12, KlyTheme.Text, FontAttributes.Bold, LineBreakMode.NoWrap);
+        var count = SheetUi.Text(texts.SelectedCount(importer.SelectedRowIndexes.Count), 12, KlyMauiTheme.Text, FontAttributes.Bold, LineBreakMode.NoWrap);
         count.Margin = new Thickness(0, 0, 12, 0);
         count.VerticalOptions = LayoutOptions.Center;
         row.Add(count);
@@ -236,10 +260,10 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             importer.RestoreRows(importer.SelectedRowIndexes.ToList());
             importer.ClearSelection();
         }));
-        row.Add(SheetUi.Button(texts.ClearSelection, ButtonVariant.Link, KlyColor.Neutral, importer.ClearSelection));
+        row.Add(SheetUi.Button(texts.ClearSelection, KlyButtonVariant.Link, KlyColor.Neutral, importer.ClearSelection));
         var bar = new Border { StrokeThickness = 0, Padding = new Thickness(12, 4), Content = row, HorizontalOptions = LayoutOptions.Fill };
-        bar.SetRadius(KlyTheme.RadiusOf(1));
-        bar.SetThemeColor(VisualElement.BackgroundColorProperty, KlyTheme.BackgroundMuted);
+        bar.SetRadius(KlyMauiTheme.RadiusOf(1));
+        bar.SetThemeColor(VisualElement.BackgroundColorProperty, KlyMauiTheme.BackgroundMuted);
         SelectionBar = bar;
         return bar;
     }
@@ -318,7 +342,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             rows.Add((row, select, number, status));
 
             var divider = new BoxView { HeightRequest = 1, VerticalOptions = LayoutOptions.End };
-            divider.SetThemeColor(BoxView.ColorProperty, KlyTheme.Border);
+            divider.SetThemeColor(BoxView.ColorProperty, KlyMauiTheme.Border);
             grid.Add(divider, 0, line);
             Grid.SetColumnSpan(divider, columns);
             line++;
@@ -328,9 +352,9 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
 
         var stack = new VerticalStackLayout { Spacing = 0 };
         stack.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, HorizontalScrollBarVisibility = ScrollBarVisibility.Never, Content = grid });
-        if (importer.VisibleReviewRows.Count == 0)
+        if (importer.VisibleReviewRowCount == 0)
         {
-            var empty = SheetUi.Text(texts.NoRows, 12, KlyTheme.TextMuted);
+            var empty = SheetUi.Text(texts.NoRows, 12, KlyMauiTheme.TextMuted);
             empty.HorizontalTextAlignment = TextAlignment.Center;
             empty.Margin = new Thickness(12, 24);
             EmptyNote = empty;
@@ -339,16 +363,16 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         stack.Add(BuildPager(importer, texts));
 
         var card = new Border { StrokeThickness = 1, Padding = 0, Content = stack, HorizontalOptions = LayoutOptions.Fill };
-        card.SetRadius(KlyTheme.RadiusOf(1));
-        card.SetStroke(KlyTheme.Border);
+        card.SetRadius(KlyMauiTheme.RadiusOf(1));
+        card.SetStroke(KlyMauiTheme.Border);
         return card;
     }
 
-    private static KlyThemeColor DisplayPrimary() => KlyTheme.Resolve(KlyColor.Primary).Fill;
+    private static KlyThemeColor DisplayPrimary() => KlyMauiTheme.Resolve(KlyColor.Primary).Fill;
 
     private static Label HeaderCell(string text)
     {
-        var label = SheetUi.Text(text, 12, KlyTheme.TextMuted, FontAttributes.Bold, LineBreakMode.NoWrap);
+        var label = SheetUi.Text(text, 12, KlyMauiTheme.TextMuted, FontAttributes.Bold, LineBreakMode.NoWrap);
         label.Padding = new Thickness(10, 10);
         label.MinimumWidthRequest = 56;
         label.VerticalOptions = LayoutOptions.Center;
@@ -359,7 +383,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     private static void AddHeaderBackground(Grid grid, int columns)
     {
         var band = new BoxView { VerticalOptions = LayoutOptions.Fill };
-        band.SetThemeColor(BoxView.ColorProperty, KlyTheme.BackgroundMuted);
+        band.SetThemeColor(BoxView.ColorProperty, KlyMauiTheme.BackgroundMuted);
         grid.Add(band, 0, 0);
         Grid.SetColumnSpan(band, columns);
         band.ZIndex = -1;
@@ -371,7 +395,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         string label;
         if (accepted)
         {
-            (fill, text, label) = (KlyTheme.BackgroundMuted, KlyTheme.TextMuted, texts.StatusImported);
+            (fill, text, label) = (KlyMauiTheme.BackgroundMuted, KlyMauiTheme.TextMuted, texts.StatusImported);
         }
         else if (row.Status == SpreadsheetRowStatus.Blocking)
         {
@@ -396,7 +420,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         if (_owner.EditingCell == (row.Index, key)) return BuildEditor(row, key, field, texts);
 
         var hasIssue = cell?.Issue is not null;
-        var text = SheetUi.Text(string.IsNullOrEmpty(cell?.DisplayText) ? texts.EmptyCell : cell.DisplayText, 12, hasIssue ? SheetUi.TextOf(KlyColor.Error) : KlyTheme.Text, hasIssue ? FontAttributes.Bold : FontAttributes.None, LineBreakMode.NoWrap);
+        var text = SheetUi.Text(string.IsNullOrEmpty(cell?.DisplayText) ? texts.EmptyCell : cell.DisplayText, 12, hasIssue ? SheetUi.TextOf(KlyColor.Error) : KlyMauiTheme.Text, hasIssue ? FontAttributes.Bold : FontAttributes.None, LineBreakMode.NoWrap);
         text.VerticalOptions = LayoutOptions.Center;
         if (discarded) text.TextDecorations = TextDecorations.Strikethrough;
 
@@ -428,7 +452,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     private View BuildEditor(SpreadsheetRow row, string key, SpreadsheetFieldState field, SpreadsheetTexts texts)
     {
         var entry = new Entry { Text = _owner.EditingText, FontSize = 12, MinimumHeightRequest = 40, MinimumWidthRequest = 120, VerticalOptions = LayoutOptions.Center, ReturnType = ReturnType.Done };
-        entry.SetThemeColor(Entry.TextColorProperty, KlyTheme.Text);
+        entry.SetThemeColor(Entry.TextColorProperty, KlyMauiTheme.Text);
         SemanticProperties.SetDescription(entry, texts.EditCell(field.Column.EffectiveLabel));
         entry.TextChanged += (_, e) => _owner.EditingText = e.NewTextValue ?? "";
         entry.Completed += (_, _) => _owner.CommitCellEdit(row.Index, key);
@@ -442,18 +466,18 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
 
     private View BuildPager(SpreadsheetImporter importer, SpreadsheetTexts texts)
     {
-        var total = importer.VisibleReviewRows.Count;
+        var total = importer.VisibleReviewRowCount;
         var page = importer.ReviewPage;
         var pageCount = importer.ReviewPageCount;
         var from = total == 0 ? 0 : page * importer.ReviewPageSize + 1;
         var to = Math.Min(total, (page + 1) * importer.ReviewPageSize);
 
-        var range = SheetUi.Text(texts.RowsRange(from, to, total), 12, KlyTheme.TextMuted);
+        var range = SheetUi.Text(texts.RowsRange(from, to, total), 12, KlyMauiTheme.TextMuted);
         PagerRange = range;
 
         KlyButton Nav(string glyph, string description, bool enabled, Action go)
         {
-            var button = SheetUi.Button(glyph, ButtonVariant.Outline, KlyColor.Neutral, go);
+            var button = SheetUi.Button(glyph, KlyButtonVariant.Outline, KlyColor.Neutral, go);
             button.IsEnabled = enabled;
             button.MinimumWidthRequest = 40;
             SemanticProperties.SetDescription(button, description);
@@ -464,7 +488,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         var next = Nav("›", texts.NextPage, page < pageCount - 1, () => importer.SetReviewPage(page + 1));
         var last = Nav("»", texts.LastPage, page < pageCount - 1, () => importer.SetReviewPage(pageCount - 1));
         PagerButtons = (KlyButton[])[first, previous, next, last];
-        var status = SheetUi.Text(texts.PageOf(page + 1, pageCount), 12, KlyTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap);
+        var status = SheetUi.Text(texts.PageOf(page + 1, pageCount), 12, KlyMauiTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap);
         status.VerticalOptions = LayoutOptions.Center;
         PagerStatus = status;
 
@@ -477,14 +501,14 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         PageSizeSelect = size;
 
         var buttons = new HorizontalStackLayout { Spacing = 6, Children = { first, previous, status, next, last } };
-        var sizeRow = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { SheetUi.Text(texts.RowsPerPage, 12, KlyTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap), size } };
+        var sizeRow = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { SheetUi.Text(texts.RowsPerPage, 12, KlyMauiTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap), size } };
         ((Label)sizeRow.Children[0]).VerticalOptions = LayoutOptions.Center;
         var pager = new VerticalStackLayout { Spacing = 8, Padding = new Thickness(12, 8), Children = { range, buttons, sizeRow } };
         SemanticProperties.SetDescription(pager, texts.Pagination);
 
         var frame = new Border { StrokeThickness = 0, Padding = 0, Content = pager };
         var topLine = new BoxView { HeightRequest = 1 };
-        topLine.SetThemeColor(BoxView.ColorProperty, KlyTheme.Border);
+        topLine.SetThemeColor(BoxView.ColorProperty, KlyMauiTheme.Border);
         return new VerticalStackLayout { Spacing = 0, Children = { topLine, frame } };
     }
 
@@ -498,15 +522,10 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     internal static List<(string Filter, string Label, int Count)> IssueKinds(SpreadsheetImporter importer)
     {
         var labels = importer.Fields.ToDictionary(f => f.Column.Key, f => f.Column.EffectiveLabel, StringComparer.Ordinal);
-        return importer.AllRows
-            .SelectMany(r => r.Issues.Select(i => (r.Index, i.Field, i.Code)))
-            .GroupBy(x => (x.Field, x.Code))
-            .Select(g => (
-                Filter: $"{g.Key.Field}|{g.Key.Code}",
-                Label: $"{(g.Key.Field is { } f && labels.TryGetValue(f, out var l) ? l : g.Key.Field ?? "Row")}: {g.Key.Code}",
-                Count: g.Select(x => x.Index).Distinct().Count()))
-            .OrderByDescending(x => x.Count)
-            .ToList();
+        return [.. importer.IssueSummary.Select(s => (
+            s.FilterKey,
+            $"{(s.Field is { } f && labels.TryGetValue(f, out var l) ? l : s.Field ?? "Row")}: {s.Code}",
+            s.RowCount))];
     }
 
     /// <summary>The label of the column an issue belongs to, or the text for an issue of the whole row.</summary>
@@ -519,12 +538,12 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     {
         var stack = new VerticalStackLayout { Spacing = 12 };
 
-        var title = SheetUi.Text(texts.InspectorRow(inspected.RowNumber), 14, KlyTheme.TextHighlighted, FontAttributes.Bold);
+        var title = SheetUi.Text(texts.InspectorRow(inspected.RowNumber), 14, KlyMauiTheme.TextHighlighted, FontAttributes.Bold);
         title.VerticalOptions = LayoutOptions.Center;
         SemanticProperties.SetHeadingLevel(title, SemanticHeadingLevel.Level3);
         KlyButton Nav(string glyph, string description, Action go)
         {
-            var button = SheetUi.Button(glyph, ButtonVariant.Ghost, KlyColor.Neutral, go);
+            var button = SheetUi.Button(glyph, KlyButtonVariant.Ghost, KlyColor.Neutral, go);
             button.MinimumWidthRequest = 40;
             SemanticProperties.SetDescription(button, description);
             return button;
@@ -551,7 +570,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
                 var label = SheetUi.NewLabel(12, SheetUi.TextOf(KlyColor.Error));
                 label.FormattedText = line;
                 var box = new Border { StrokeThickness = 0, Padding = new Thickness(10, 6), Content = label, HorizontalOptions = LayoutOptions.Fill };
-                box.SetRadius(KlyTheme.RadiusOf(0.5));
+                box.SetRadius(KlyMauiTheme.RadiusOf(0.5));
                 box.SetThemeColor(VisualElement.BackgroundColorProperty, SheetUi.TintOf(KlyColor.Error));
                 issues.Add(box);
             }
@@ -566,8 +585,8 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             {
                 var label = importer.Fields.FirstOrDefault(f => f.Column.Key == fieldKey)?.Column.EffectiveLabel ?? fieldKey;
                 var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
-                row.Add(SheetUi.Text($"{label}: {cell.OriginalText} → {cell.Text}", 12, KlyTheme.Text), 0);
-                var undo = SheetUi.Link(texts.Undo, () => importer.RevertCell(inspected.Index, fieldKey));
+                row.Add(SheetUi.Text($"{label}: {cell.OriginalText} → {cell.Text}", 12, KlyMauiTheme.Text), 0);
+                var undo = SheetUi.Link(texts.Undo, () => _owner.RevertCell(inspected.Index, fieldKey));
                 undo.IsEnabled = !importer.IsRowAccepted(inspected.Index);
                 row.Add(undo, 1);
                 buttons.Add(undo);
@@ -579,7 +598,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         var actions = new HorizontalStackLayout { HorizontalOptions = LayoutOptions.End, Spacing = 8 };
         if (importer.IsRowAccepted(inspected.Index))
         {
-            actions.Add(SheetUi.Text(texts.StatusImported, 12, KlyTheme.TextMuted));
+            actions.Add(SheetUi.Text(texts.StatusImported, 12, KlyMauiTheme.TextMuted));
         }
         else if (inspected.DiscardReason == SpreadsheetDiscardReason.Manual)
         {
@@ -596,7 +615,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         stack.Add(actions);
         InspectorButtons = buttons;
 
-        var card = SheetUi.Card(stack, 14, KlyTheme.BackgroundElevated);
+        var card = SheetUi.Card(stack, 14, KlyMauiTheme.BackgroundElevated);
         Inspector = card;
         return card;
     }

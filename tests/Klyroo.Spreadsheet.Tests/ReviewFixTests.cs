@@ -8,7 +8,7 @@ namespace Klyroo.Spreadsheet.Tests;
 
 // Defects found in review of the async checks, the submit, the saved mappings, the exports and the live region.
 [PinCulture]
-public sealed class ReviewFixTests : BunitContext
+public sealed class ReviewFixTests : SpreadsheetComponentTests
 {
     public ReviewFixTests()
     {

@@ -7,9 +7,8 @@ namespace Klyroo.Spreadsheet.Tests;
 
 // The template and the invalid rows are offered as downloads: through the browser module, or through OnDownload.
 [PinCulture]
-public sealed class DownloadTests : BunitContext
+public sealed class DownloadTests : SpreadsheetComponentTests
 {
-    private const string Module = "./_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js";
 
     public DownloadTests()
     {
@@ -31,13 +30,12 @@ public sealed class DownloadTests : BunitContext
     public void The_template_button_downloads_the_template_through_the_browser_module()
     {
         var importer = NewImporter();
-        var module = JSInterop.SetupModule(Module);
-        module.SetupVoid("downloadText", _ => true);
+        Module.SetupVoid("downloadText", _ => true);
         var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
 
         cut.Find("[data-slot=spreadsheet-download-template]").Click();
 
-        var call = Assert.Single(module.Invocations["downloadText"]);
+        var call = Assert.Single(Module.Invocations["downloadText"]);
         Assert.Equal("people-template.csv", call.Arguments[0]);
         Assert.Equal(importer.ExportTemplateCsv(), call.Arguments[1]);
         Assert.Equal("text/csv;charset=utf-8", call.Arguments[2]);
@@ -50,14 +48,13 @@ public sealed class DownloadTests : BunitContext
         var importer = NewImporter();
         importer.LoadText("Name;Age\nAda;36\nGrace;x\n;12", "people.csv");
         importer.NextStep();
-        var module = JSInterop.SetupModule(Module);
-        module.SetupVoid("downloadText", _ => true);
+        Module.SetupVoid("downloadText", _ => true);
         var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
 
         Assert.Contains("2", cut.Find("[data-slot=spreadsheet-download-invalid]").TextContent, StringComparison.Ordinal);
         cut.Find("[data-slot=spreadsheet-download-invalid]").Click();
 
-        var call = Assert.Single(module.Invocations["downloadText"]);
+        var call = Assert.Single(Module.Invocations["downloadText"]);
         Assert.Equal("people-invalid-rows.csv", call.Arguments[0]);
         var csv = (string)call.Arguments[1]!;
         Assert.Equal(importer.ExportInvalidRowsCsv(), csv);
@@ -84,7 +81,7 @@ public sealed class DownloadTests : BunitContext
         importer.LoadText("Name;Age\nGrace;x", "people.csv");
         importer.NextStep();
         var received = new List<SpreadsheetDownload>();
-        // Strict JS interop (the default) throws on any call that was not set up: the module must stay untouched.
+        // Strict JS interop (the default) throws on any call that was not set up: only the keys of the review grid may use the Module.
         var cut = Render<KlySpreadsheetImport>(p => p
             .Add(x => x.Importer, importer)
             .Add(x => x.OnDownload, file => received.Add(file)));
@@ -95,7 +92,7 @@ public sealed class DownloadTests : BunitContext
         Assert.Equal("people-invalid-rows.csv", file.FileName);
         Assert.Equal(importer.ExportInvalidRowsCsv(), file.Content);
         Assert.Equal(SpreadsheetDownload.CsvMimeType, file.MimeType);
-        Assert.Empty(JSInterop.Invocations);
+        Assert.All(Module.Invocations, call => Assert.Equal("gridNavigation", call.Identifier));
     }
 
     [Fact]
@@ -117,8 +114,7 @@ public sealed class DownloadTests : BunitContext
     public void A_failing_browser_download_shows_an_error_instead_of_throwing()
     {
         var importer = NewImporter();
-        var module = JSInterop.SetupModule(Module);
-        module.SetupVoid("downloadText", _ => true).SetException(new JSException("Downloads are blocked"));
+        Module.SetupVoid("downloadText", _ => true).SetException(new JSException("Downloads are blocked"));
         var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
 
         cut.Find("[data-slot=spreadsheet-download-template]").Click();

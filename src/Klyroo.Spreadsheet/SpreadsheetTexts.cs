@@ -442,6 +442,10 @@ public sealed record SpreadsheetTexts
 
     /// <summary>The note of a failed or cancelled import, given the number of rows already accepted (<c>"40 rows are already imported and will not be sent again."</c>).</summary>
     public Func<int, string> AlreadyImported { get; init; } = n => n == 1 ? "1 row is already imported and will not be sent again." : $"{SpreadsheetLocales.Grouped(n, ",")} rows are already imported and will not be sent again.";
+    /// <summary>Under a failed or cancelled import whose saved rows were removed again by the schema's rollback callback.</summary>
+    public string ImportRolledBack { get; init; } = "The rows already saved were removed again. The next try sends every row.";
+    /// <summary>Under a failed or cancelled import whose rollback callback failed: the saved rows stay imported.</summary>
+    public string RollbackFailed { get; init; } = "The rows already saved could not be removed.";
 
     /// <summary>The count of rows the server refused, given the count (<c>"Rows refused: 2"</c>).</summary>
     public Func<int, string> RowsRefused { get; init; } = n => $"Rows refused: {SpreadsheetLocales.Grouped(n, ",")}";
@@ -482,83 +486,68 @@ public sealed record SpreadsheetTexts
 
 
     // Issue messages
+    /// <summary>The messages of the issues the library writes, shared by the two wizards and by apps without one. The <c>Issue...</c> properties below read and change it, one message at a time.</summary>
+    public SpreadsheetIssueTexts Issues { get; init; } = SpreadsheetIssueLocales.En;
+
     /// <summary>The message of the <c>required</c> issue (<c>"Required value is missing"</c>).</summary>
-    public string IssueRequired { get; init; } = "Required value is missing";
+    public string IssueRequired { get => Issues.Required; init => Issues = Issues with { Required = value }; }
 
     /// <summary>The message of the <c>number</c> issue, given the cell text (<c>"\"abc\" is not a number"</c>).</summary>
-    public Func<string, string> IssueNumber { get; init; } = text => $"\"{text}\" is not a number";
+    public Func<string, string> IssueNumber { get => Issues.Number; init => Issues = Issues with { Number = value }; }
 
     /// <summary>The message of the <c>boolean</c> issue, given the cell text (<c>"\"maybe\" is not yes or no"</c>).</summary>
-    public Func<string, string> IssueBoolean { get; init; } = text => $"\"{text}\" is not yes or no";
+    public Func<string, string> IssueBoolean { get => Issues.Boolean; init => Issues = Issues with { Boolean = value }; }
 
     /// <summary>The message of the <c>date</c> issue, given the cell text (<c>"\"31/02/2026\" is not a date this column reads"</c>).</summary>
-    public Func<string, string> IssueDate { get; init; } = text => $"\"{text}\" is not a date this column reads";
+    public Func<string, string> IssueDate { get => Issues.Date; init => Issues = Issues with { Date = value }; }
 
     /// <summary>The message of the <c>value.unknown</c> issue, given the cell text (<c>"\"Gold\" is not a known value · choose it in Values"</c>).</summary>
-    public Func<string, string> IssueValueUnknown { get; init; } = text => $"\"{text}\" is not a known value · choose it in Values";
+    public Func<string, string> IssueValueUnknown { get => Issues.ValueUnknown; init => Issues = Issues with { ValueUnknown = value }; }
 
     /// <summary>The message of the <c>value.not-found</c> issue, given the cell text (<c>"\"Gold\" is not a known value"</c>).</summary>
-    public Func<string, string> IssueValueNotFound { get; init; } = text => $"\"{text}\" is not a known value";
+    public Func<string, string> IssueValueNotFound { get => Issues.ValueNotFound; init => Issues = Issues with { ValueNotFound = value }; }
 
     /// <summary>The message of the <c>value.skipped</c> issue, given the cell text (<c>"Left out: \"Gold\" is set to skip its rows"</c>).</summary>
-    public Func<string, string> IssueValueSkipped { get; init; } = text => $"Left out: \"{text}\" is set to skip its rows";
+    public Func<string, string> IssueValueSkipped { get => Issues.ValueSkipped; init => Issues = Issues with { ValueSkipped = value }; }
 
     /// <summary>The message of the <c>row.duplicate</c> issue, given the number of the other row (<c>"Same key as row 4"</c>).</summary>
-    public Func<string, string> IssueRowDuplicate { get; init; } = number => $"Same key as row {number}";
+    public Func<string, string> IssueRowDuplicate { get => Issues.RowDuplicate; init => Issues = Issues with { RowDuplicate = value }; }
 
     /// <summary>The message of the <c>row.exists</c> issue (<c>"Already stored"</c>).</summary>
-    public string IssueRowExists { get; init; } = "Already stored";
+    public string IssueRowExists { get => Issues.RowExists; init => Issues = Issues with { RowExists = value }; }
 
     /// <summary>The message of the <c>row.failed</c> issue, which the library writes when a callback of yours (the row factory, a property setter, a rule predicate or <c>ValidateRow</c>) threw. It never contains the text of the exception, which goes to <see cref="Klyroo.Spreadsheet.SpreadsheetImporter.Logger"/> (<c>"The row could not be checked"</c>).</summary>
-    public string IssueRowFailed { get; init; } = "The row could not be checked";
+    public string IssueRowFailed { get => Issues.RowFailed; init => Issues = Issues with { RowFailed = value }; }
 
     /// <summary>The message of a <c>pattern</c> issue raised because the check timed out (<c>"The format could not be checked in time"</c>).</summary>
-    public string IssuePatternTimeout { get; init; } = "The format could not be checked in time";
+    public string IssuePatternTimeout { get => Issues.PatternTimeout; init => Issues = Issues with { PatternTimeout = value }; }
 
     /// <summary>The default message of <see cref="Klyroo.Spreadsheet.SpreadsheetRule.Email"/> (<c>"Not an email address"</c>).</summary>
-    public string IssueEmail { get; init; } = "Not an email address";
+    public string IssueEmail { get => Issues.Email; init => Issues = Issues with { Email = value }; }
 
     /// <summary>The default message of <see cref="Klyroo.Spreadsheet.SpreadsheetRule.Pattern"/> (<c>"Unexpected format"</c>).</summary>
-    public string IssuePattern { get; init; } = "Unexpected format";
+    public string IssuePattern { get => Issues.Pattern; init => Issues = Issues with { Pattern = value }; }
 
     /// <summary>The default message of <see cref="Klyroo.Spreadsheet.SpreadsheetRule.Min"/>, given the minimum (<c>"Value is below 0"</c>).</summary>
-    public Func<string, string> IssueMin { get; init; } = min => $"Value is below {min}";
+    public Func<string, string> IssueMin { get => Issues.Min; init => Issues = Issues with { Min = value }; }
 
     /// <summary>The default message of <see cref="Klyroo.Spreadsheet.SpreadsheetRule.Max"/>, given the maximum (<c>"Value is above 100"</c>).</summary>
-    public Func<string, string> IssueMax { get; init; } = max => $"Value is above {max}";
+    public Func<string, string> IssueMax { get => Issues.Max; init => Issues = Issues with { Max = value }; }
 
     /// <summary>The default message of <see cref="Klyroo.Spreadsheet.SpreadsheetRule.Between"/>, given the minimum and the maximum (<c>"Value is not between 0 and 100"</c>).</summary>
-    public Func<string, string, string> IssueBetween { get; init; } = (min, max) => $"Value is not between {min} and {max}";
+    public Func<string, string, string> IssueBetween { get => Issues.Between; init => Issues = Issues with { Between = value }; }
+
+    /// <summary>The message of the <c>cell.excel-error</c> issue, given the error (<c>"The file holds the error #N/A"</c>). See <see cref="SpreadsheetExcelErrorPolicy.TreatAsIssue"/>.</summary>
+    public Func<string, string> IssueExcelError { get => Issues.ExcelError; init => Issues = Issues with { ExcelError = value }; }
+
+    /// <summary>The message of the <c>cell.formula-uncached</c> issue (<c>"The file has no value for this formula"</c>). See <see cref="SpreadsheetUncachedFormulaPolicy"/>.</summary>
+    public string IssueFormulaUncached { get => Issues.FormulaUncached; init => Issues = Issues with { FormulaUncached = value }; }
 
     /// <summary>The message of an issue in the language of this set: the text for its <see cref="SpreadsheetRowIssue.Code"/> when the library wrote the message, or <see cref="SpreadsheetRowIssue.Message"/> as it is when you did.</summary>
     /// <param name="issue">The issue of a row.</param>
     /// <returns>The text to show.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="issue"/> is <see langword="null"/>.</exception>
-    public string ResolveIssue(SpreadsheetRowIssue issue)
-    {
-        ArgumentNullException.ThrowIfNull(issue);
-        if (issue.Args is not { } args) return issue.Message;
-        string Arg(int index) => index < args.Count ? args[index] : "";
-        return issue.Code switch
-        {
-            "required" => IssueRequired,
-            "number" => IssueNumber(Arg(0)),
-            "boolean" => IssueBoolean(Arg(0)),
-            "date" => IssueDate(Arg(0)),
-            "value.unknown" => IssueValueUnknown(Arg(0)),
-            "value.not-found" => IssueValueNotFound(Arg(0)),
-            "value.skipped" => IssueValueSkipped(Arg(0)),
-            "row.duplicate" => IssueRowDuplicate(Arg(0)),
-            "row.exists" => IssueRowExists,
-            "row.failed" => IssueRowFailed,
-            "pattern" => Arg(0) == "timeout" ? IssuePatternTimeout : IssuePattern,
-            "email" => IssueEmail,
-            "min" => IssueMin(Arg(0)),
-            "max" => IssueMax(Arg(0)),
-            "between" => IssueBetween(Arg(0), Arg(1)),
-            _ => issue.Message,
-        };
-    }
+    public string ResolveIssue(SpreadsheetRowIssue issue) => Issues.Resolve(issue);
 
     /// <summary>The title of a wizard step in the step bar.</summary>
     /// <param name="stepKey">One of <c>file</c>, <c>columns</c>, <c>values</c>, <c>review</c> or <c>submit</c> (<see cref="SpreadsheetStepStatus.Key"/>).</param>

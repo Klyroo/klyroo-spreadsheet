@@ -63,17 +63,17 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
 
         // The zone: the picker opens on a tap anywhere in it, or on the button.
         var zone = new Border { StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 4, 3 }, Padding = new Thickness(24), HorizontalOptions = LayoutOptions.Fill };
-        zone.SetRadius(KlyTheme.RadiusOf(0.75));
-        zone.SetStroke(KlyTheme.BorderAccented);
-        zone.SetThemeColor(VisualElement.BackgroundColorProperty, KlyTheme.BackgroundMuted);
+        zone.SetRadius(KlyMauiTheme.RadiusOf(0.75));
+        zone.SetStroke(KlyMauiTheme.BorderAccented);
+        zone.SetThemeColor(VisualElement.BackgroundColorProperty, KlyMauiTheme.BackgroundMuted);
         var accepted = string.Join(", ", importer.Schema.Accept);
         var limit = importer.EffectiveMaxRows is { } rows ? $" · {texts.UpToRows(rows)}" : "";
-        var choose = SheetUi.Button(texts.ChooseFile, ButtonVariant.Solid, KlyColor.Primary, () => _ = _owner.ChooseFileAsync(), KlySize.Md);
+        var choose = SheetUi.Button(texts.ChooseFile, KlyButtonVariant.Solid, KlyColor.Primary, () => _ = _owner.ChooseFileAsync(), KlySize.Md);
         choose.IsEnabled = !_owner.LoadingFile;
         SemanticProperties.SetDescription(choose, texts.ChooseFileLabel);
-        var title = SheetUi.Text(_owner.LoadingFile ? texts.ReadingFile : texts.ChooseFileLabel, 14, KlyTheme.TextHighlighted, FontAttributes.Bold);
+        var title = SheetUi.Text(_owner.LoadingFile ? texts.ReadingFile : texts.ChooseFileLabel, 14, KlyMauiTheme.TextHighlighted, FontAttributes.Bold);
         title.HorizontalTextAlignment = TextAlignment.Center;
-        var formats = SheetUi.Text(accepted + limit, 12, KlyTheme.TextMuted);
+        var formats = SheetUi.Text(accepted + limit, 12, KlyMauiTheme.TextMuted);
         formats.HorizontalTextAlignment = TextAlignment.Center;
         zone.Content = new VerticalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.Center, Children = { title, formats, choose } };
         SheetUi.Tap(zone, () => _ = _owner.ChooseFileAsync());
@@ -85,7 +85,7 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
 
         BuildPaste(texts);
 
-        var template = SheetUi.Button(texts.DownloadTemplate, ButtonVariant.Outline, KlyColor.Neutral, () => _ = _owner.DownloadTemplateAsync());
+        var template = SheetUi.Button(texts.DownloadTemplate, KlyButtonVariant.Outline, KlyColor.Neutral, () => _ = _owner.DownloadTemplateAsync());
         TemplateButton = template;
         Children.Add(template);
         if (_owner.DownloadError is { } downloadError) Children.Add(SheetUi.Notice(downloadError, KlyColor.Error));
@@ -95,7 +95,7 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
 
     private void BuildPaste(SpreadsheetTexts texts)
     {
-        var toggle = SheetUi.Button(texts.PasteSummary, ButtonVariant.Ghost, KlyColor.Neutral, () =>
+        var toggle = SheetUi.Button(texts.PasteSummary, KlyButtonVariant.Ghost, KlyColor.Neutral, () =>
         {
             _owner.PasteOpen = !_owner.PasteOpen;
             Refresh();
@@ -107,7 +107,7 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
         if (_owner.PasteOpen)
         {
             var box = new KlyTextarea { Rows = 5, Placeholder = texts.PastePlaceholder, AccessibleName = texts.PasteLabel, Text = _owner.PastedText };
-            var use = SheetUi.Button(texts.UseTheseRows, ButtonVariant.Solid, KlyColor.Primary, _owner.LoadPastedRows);
+            var use = SheetUi.Button(texts.UseTheseRows, KlyButtonVariant.Solid, KlyColor.Primary, _owner.LoadPastedRows);
             use.IsEnabled = !string.IsNullOrWhiteSpace(_owner.PastedText);
             use.HorizontalOptions = LayoutOptions.Start;
             box.TextChanged += (_, e) =>
@@ -126,13 +126,13 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
     private void BuildExpectedColumns(SpreadsheetImporter importer, SpreadsheetTexts texts)
     {
         var block = new VerticalStackLayout { Spacing = 6 };
-        block.Add(SheetUi.Text(texts.ExpectedColumns, 12, KlyTheme.TextMuted, FontAttributes.Bold));
+        block.Add(SheetUi.Text(texts.ExpectedColumns, 12, KlyMauiTheme.TextMuted, FontAttributes.Bold));
         foreach (var group in importer.Schema.Columns.Where(c => string.IsNullOrEmpty(c.From)).GroupBy(c => c.Group ?? ""))
         {
             var pills = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
             if (group.Key.Length > 0)
             {
-                var name = SheetUi.Text(group.Key.ToUpperInvariant(), 11, KlyTheme.TextMuted, FontAttributes.Bold, LineBreakMode.NoWrap);
+                var name = SheetUi.Text(group.Key.ToUpperInvariant(), 11, KlyMauiTheme.TextMuted, FontAttributes.Bold, LineBreakMode.NoWrap);
                 name.Margin = new Thickness(0, 0, 8, 6);
                 name.VerticalOptions = LayoutOptions.Center;
                 pills.Add(name);
@@ -140,14 +140,14 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
             foreach (var column in group)
             {
                 var content = new HorizontalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.Center };
-                content.Add(SheetUi.Text(column.EffectiveLabel, 12, KlyTheme.TextHighlighted, FontAttributes.None, LineBreakMode.NoWrap));
+                content.Add(SheetUi.Text(column.EffectiveLabel, 12, KlyMauiTheme.TextHighlighted, FontAttributes.None, LineBreakMode.NoWrap));
                 content.Add(column.Required
                     ? SheetUi.Text("*", 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.None, LineBreakMode.NoWrap)
-                    : SheetUi.Text(texts.Optional, 10, KlyTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap));
+                    : SheetUi.Text(texts.Optional, 10, KlyMauiTheme.TextMuted, FontAttributes.None, LineBreakMode.NoWrap));
                 var pill = new Border { StrokeThickness = 1, Padding = new Thickness(10, 3), Margin = new Thickness(0, 0, 6, 6), Content = content };
                 pill.SetRadius(999);
-                pill.SetStroke(KlyTheme.Border);
-                pill.SetThemeColor(VisualElement.BackgroundColorProperty, KlyTheme.BackgroundMuted);
+                pill.SetStroke(KlyMauiTheme.Border);
+                pill.SetThemeColor(VisualElement.BackgroundColorProperty, KlyMauiTheme.BackgroundMuted);
                 SemanticProperties.SetDescription(pill, column.EffectiveLabel);
                 SemanticProperties.SetHint(pill, column.Description);
                 pills.Add(pill);
@@ -161,19 +161,19 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
     {
         var texts = KlySpreadsheetImport.T;
 
-        var badge = SheetUi.Pill(SheetUi.ExtensionLabel(importer.FileName), KlyTheme.Background, KlyTheme.TextHighlighted, 12);
+        var badge = SheetUi.Pill(SheetUi.ExtensionLabel(importer.FileName), KlyMauiTheme.Background, KlyMauiTheme.TextHighlighted, 12);
         badge.MinimumWidthRequest = 40;
         badge.VerticalOptions = LayoutOptions.Center;
-        var name = SheetUi.Text(importer.FileName, 14, KlyTheme.TextHighlighted, FontAttributes.Bold, LineBreakMode.TailTruncation);
-        var summary = SheetUi.Text(texts.FileSummary(importer.AllRows.Count, importer.Sheets.Count, importer.HeaderRowNumber), 12, KlyTheme.TextMuted);
-        var replace = SheetUi.Button(texts.Replace, ButtonVariant.Outline, KlyColor.Neutral, _owner.ReplaceFile);
+        var name = SheetUi.Text(importer.FileName, 14, KlyMauiTheme.TextHighlighted, FontAttributes.Bold, LineBreakMode.TailTruncation);
+        var summary = SheetUi.Text(texts.FileSummary(importer.RowCount, importer.Sheets.Count, importer.HeaderRowNumber), 12, KlyMauiTheme.TextMuted);
+        var replace = SheetUi.Button(texts.Replace, KlyButtonVariant.Outline, KlyColor.Neutral, _owner.ReplaceFile);
         ReplaceButton = replace;
 
         var grid = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         grid.Add(badge, 0);
         grid.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { name, summary } }, 1);
         grid.Add(replace, 2);
-        var card = SheetUi.Card(grid, 12, KlyTheme.BackgroundMuted);
+        var card = SheetUi.Card(grid, 12, KlyMauiTheme.BackgroundMuted);
         FileCard = card;
         Children.Add(card);
 
@@ -204,7 +204,7 @@ internal sealed class ImportFileStep : VerticalStackLayout, IImportStep
     private static View Labeled(string label, View control)
     {
         var box = new VerticalStackLayout { Spacing = 4, Margin = new Thickness(0, 0, 16, 8), MinimumWidthRequest = 140 };
-        box.Add(SheetUi.Text(label, 12, KlyTheme.TextMuted, FontAttributes.Bold));
+        box.Add(SheetUi.Text(label, 12, KlyMauiTheme.TextMuted, FontAttributes.Bold));
         box.Add(control);
         return box;
     }

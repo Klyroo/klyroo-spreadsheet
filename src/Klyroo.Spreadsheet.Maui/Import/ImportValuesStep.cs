@@ -31,7 +31,7 @@ internal sealed class ImportValuesStep : VerticalStackLayout, IImportStep
 
         if (importer.Questions.Count == 0)
         {
-            EmptyNote = SheetUi.Text(texts.AllValuesFound, 12, KlyTheme.TextMuted);
+            EmptyNote = SheetUi.Text(texts.AllValuesFound, 12, KlyMauiTheme.TextMuted);
             Children.Add(EmptyNote);
             return;
         }
@@ -39,8 +39,8 @@ internal sealed class ImportValuesStep : VerticalStackLayout, IImportStep
         foreach (var question in importer.Questions)
         {
             var info = new VerticalStackLayout { Spacing = 2 };
-            info.Add(SheetUi.Text($"{question.FieldLabel}: \"{question.RawValue}\"", 12, KlyTheme.TextHighlighted, FontAttributes.Bold));
-            info.Add(SheetUi.Text(texts.RowCount(question.RowIndexes.Count), 11, KlyTheme.TextMuted));
+            info.Add(SheetUi.Text($"{question.FieldLabel}: \"{question.RawValue}\"", 12, KlyMauiTheme.TextHighlighted, FontAttributes.Bold));
+            info.Add(SheetUi.Text(texts.RowCount(question.RowIndexes.Count), 11, KlyMauiTheme.TextMuted));
 
             var choices = Choices(question, texts);
             var select = SheetUi.Select(choices, SelectedChoice(question, choices), texts.AnswerFor(question.RawValue), choice => Answer(importer, question, choice.Value), !importer.MappingLocked);

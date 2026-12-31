@@ -7,8 +7,10 @@ namespace Klyroo.Spreadsheet;
 /// (<see cref="KlyrooOptions.Extension{T}"/>). Configure it with <c>services.AddKlyrooSpreadsheet(s =&gt; ...)</c>, in code shared by the
 /// server and the WebAssembly client.
 /// </summary>
-public sealed class KlyrooSpreadsheetOptions
+public sealed class KlyrooSpreadsheetOptions : Klyroo.UI.Theming.IKlyThemeExtension
 {
+    IEnumerable<Klyroo.UI.Theming.ComponentTheme> Klyroo.UI.Theming.IKlyThemeExtension.AllThemes => [];
+
     /// <summary>Creates the options with the built-in texts of <see cref="SpreadsheetLocales"/>.</summary>
     public KlyrooSpreadsheetOptions() { }
 

@@ -27,13 +27,15 @@ public class ImportTests
         bool editableEmail = true,
         ILogger? logger = null,
         bool requirePrice = false,
-        Func<IReadOnlyList<SpreadsheetRow<Person>>, CancellationToken, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? onSubmitAsync = null) =>
+        Func<IReadOnlyList<SpreadsheetRow<Person>>, CancellationToken, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? onSubmitAsync = null,
+        Func<IReadOnlyList<SpreadsheetRow<Person>>, CancellationToken, Task>? onRollbackAsync = null) =>
         new(SpreadsheetSchema.For<Person>(s =>
         {
             s.Key = "people/2026";
             s.BatchSize = batchSize;
             s.OnSubmit = onSubmit;
             s.OnSubmitAsync = onSubmitAsync;
+            s.OnRollbackAsync = onRollbackAsync;
             s.Column(r => r.Name, c => c.Label("Name").Required().Description("Full name").Group("Identity"));
             s.Column(r => r.Email, c => c.Label("Email").Rule(SpreadsheetRule.Email()).Editable(editableEmail));
             s.Column(r => r.Level, c => c.Label("Level").Options([new SpreadsheetOption<string?>("B1", "B1"), new SpreadsheetOption<string?>("B2", "B2")]).UnknownPolicy(SpreadsheetUnknownValuePolicy.Ask));
@@ -108,6 +110,7 @@ public class ImportTests
         Assert.Equal(10_000, wizard.MaxRows);
         Assert.Equal(KlySpreadsheetImport.DefaultMaxRows, wizard.MaxRows);
         Assert.True(wizard.Wizard);
+        Assert.True(wizard.FindAndReplace);
         Assert.Null(wizard.Importer);
         Assert.Null(wizard.PickFileAsync);
     }
@@ -129,7 +132,7 @@ public class ImportTests
         var (wizard, _, _) = Start(null);
 
         Assert.Equal(1, wizard.StrokeThickness);
-        Assert.Equal(KlyTheme.Radius * 0.75, ((Microsoft.Maui.Controls.Shapes.RoundRectangle)wizard.StrokeShape!).CornerRadius.TopLeft);
+        Assert.Equal(KlyMauiTheme.Radius * 0.75, ((Microsoft.Maui.Controls.Shapes.RoundRectangle)wizard.StrokeShape!).CornerRadius.TopLeft);
         Assert.Equal(new Thickness(16), wizard.Padding);
         Assert.Equal(LayoutOptions.Fill, wizard.HorizontalOptions);
     }
@@ -1427,6 +1430,27 @@ public class ImportTests
         Press(Button(wizard.Footer, "Try again"));
         Assert.Equal(SpreadsheetSubmitStatus.Done, importer.SubmitStatus);
         Assert.Equal(2, importer.ImportedCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_failed_import_says_what_became_of_the_rows_already_saved(bool rollbackFails)
+    {
+        var importer = NewImporter(
+            rows => rows[0].Index == 2 ? throw new InvalidOperationException("Database unavailable") : Accept(rows),
+            batchSize: 1,
+            onRollbackAsync: (_, _) => rollbackFails ? throw new InvalidOperationException("Database unavailable") : Task.CompletedTask);
+        var (wizard, _, _) = Start(importer: importer);
+        GoTo(importer, "submit");
+
+        await importer.SubmitAsync(TestSupport.Ct);
+
+        var step = Step<ImportSubmitStep>(wizard);
+        var expected = rollbackFails ? "The rows already saved could not be removed." : "The rows already saved were removed again. The next try sends every row.";
+        Assert.Equal(expected, step.RollbackNote!.Text);
+        Assert.Equal(rollbackFails, step.ResumeNote is not null);
+        Assert.EndsWith(expected, wizard.LiveMessage, StringComparison.Ordinal);
     }
 
     [Fact]

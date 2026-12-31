@@ -46,11 +46,11 @@ The [playground](https://klyroo.xyz/playground/spreadsheet/) runs the real wizar
 - **Typed parsing and rules**: text, number (either decimal mark), date, boolean and select columns, with built-in `Email`, `Pattern`, `Min`, `Max` and `Between` rules, custom rules and a cross-field `ValidateRow` callback.
 - **Unknown value questions**: turns select cells that match no option into questions you answer by mapping, leaving empty, skipping the rows or creating the value, or resolves them automatically with a per-column policy.
 - **Duplicates and existing records**: detects repeated keys inside the file, keeps the first or last, and marks rows whose key already exists as updates, skips or errors.
-- **Inline correction**: edits cells, replaces a value in a whole column (`ReplaceInColumn`, or the opt-in `FindAndReplace` panel of the review), discards and restores rows, filters the review by tab, severity, issue and text, all without touching the source file. With `KeyboardNavigation="Grid"` the review is an ARIA grid edited like a spreadsheet: arrows, Enter or F2, type to replace, Enter and Tab to commit and move.
+- **Inline correction**: edits cells, replaces a value in a whole column (`ReplaceInColumn`, or the Find and replace panel of the review), discards and restores rows, filters the review by tab, severity, issue and text, all without touching the source file. The review is an ARIA grid edited like a spreadsheet: arrows, Enter or F2, type to replace, Enter and Tab to commit and move.
 - **12 languages**: the wizard, its validation messages and its screen reader announcements follow the Klyroo.UI locale (English, French and German reviewed, nine drafts), and any text can be changed per locale.
 - **Large files**: parses a file once and then updates only the rows a change concerns, so editing a cell of a 50,000-row file takes milliseconds, and the wizard pages its review table and caps an import at 10,000 rows by default.
 - **Saved mappings**: stores the column mapping and value answers of an import as JSON (source-generated, AOT-safe) and applies them automatically to the next file with the same headers.
-- **Batched submit with retry**: sends importable rows to your callback in batches, shows the rows the server refused as errors on those rows, and sends only them again.
+- **Batched submit with retry**: sends importable rows to your callback in batches, shows the rows the server refused as errors on those rows, and sends only them again. Each submit returns a report per batch, and an opt-in `OnRollbackAsync` removes the batches already saved when a later one fails.
 
 ## Packages
 
@@ -190,7 +190,7 @@ In Blazor, give the same importer to `KlySpreadsheetImport`. Users choose or dro
 ## Compatibility
 
 - .NET 10 and .NET 11: the packages target `net10.0` and `net11.0`, and building this repository needs the .NET 11 SDK (`global.json`).
-- `Klyroo.Spreadsheet.Core` has no package dependencies on `net11.0` (on `net10.0` it depends on `Microsoft.Extensions.Logging.Abstractions`) and is marked `IsTrimmable` and `IsAotCompatible`.
+- `Klyroo.Spreadsheet.Core` has no package dependencies on `net11.0` (on `net10.0` it depends on `Microsoft.Extensions.Logging.Abstractions`) and, like `Klyroo.Spreadsheet`, is marked `IsTrimmable` and `IsAotCompatible`.
 - `Klyroo.Spreadsheet` needs an interactive render mode (Interactive Server, WebAssembly or Auto): the component handles events through Blazor, so under Static SSR it renders but does not respond.
 - `Klyroo.Spreadsheet` declares the `browser`, `ios`, `android`, `maccatalyst` and `windows` platforms for .NET MAUI Blazor Hybrid.
 - Delimited text (CSV, TSV, semicolon-separated), `.xlsx` workbooks and legacy `.xls` workbooks (Excel 97 to 2003) are read. Formulas are not evaluated, and password-protected or Excel 5.0/95 `.xls` files are refused.

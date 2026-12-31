@@ -4,7 +4,7 @@ namespace Klyroo.Spreadsheet;
 
 // The row pipeline: matching file columns to the schema, parsing every row once, and then keeping the rows up to date one change at a time.
 // A full pass (Recompute) runs when the file, the layout or the column mapping changes. Editing a cell, answering a value, leaving rows out
-// or applying a server result touches only the rows concerned: the duplicate-key index tells which other rows a key change affects.
+// or applying a server result touches only the rows (and columns) concerned: the duplicate-key index tells which other rows a key change affects.
 public abstract partial class SpreadsheetImporter
 {
     // A row as parsed from the file text and the user's edits, before the checks that look at other rows (duplicate keys, existing records,
@@ -15,11 +15,16 @@ public abstract partial class SpreadsheetImporter
         public required int RowNumber { get; init; }
         public required object?[] Values { get; init; }
         public required Dictionary<string, SpreadsheetCellView> Cells { get; init; }
+        public required List<SpreadsheetRowIssue> CellIssues { get; init; }
+        public required IReadOnlyList<SpreadsheetRowIssue>? RowCheckIssues { get; init; }
         public required List<SpreadsheetRowIssue> Issues { get; init; }
         public required bool SkippedByValue { get; init; }
         public required bool Edited { get; init; }
         public required UnknownEntry[] Unknown { get; init; }
         public required string? DuplicateKey { get; init; }
+
+        // The text of the row key, kept once asked for: see RowKeyText.
+        public string? KeyText { get; set; }
     }
 
     // A plain struct, not a record struct: nothing compares, prints or deconstructs these, and a record would add ten members to the assembly for each.
@@ -31,16 +36,28 @@ public abstract partial class SpreadsheetImporter
         public string Normalized { get; } = normalized;
     }
 
+    private struct IssueCounter
+    {
+        public int RowCount;
+        public int ErrorCount;
+        public int WarningCount;
+    }
+
     private static readonly UnknownEntry[] NoUnknown = [];
 
     private IReadOnlyList<IReadOnlyList<string>> _dataRows = [];
     private IReadOnlyList<int> _dataRowNumbers = [];
+    private Dictionary<(int RowNumber, int ColumnIndex), SpreadsheetCellDiagnostic>? _cellDiagnostics;
     private List<ParsedRow> _parsed = [];
     private SpreadsheetRow[] _rowArr = [];
+    private bool _rowArrShared;
     private IReadOnlyList<SpreadsheetFieldState> _missingFields = [];
     private IReadOnlyList<SpreadsheetValueQuestion> _openQuestions = [];
     private readonly Dictionary<string, List<int>> _keyGroups = new(StringComparer.Ordinal);
     private readonly Dictionary<SpreadsheetColumnSchema, Dictionary<string, SpreadsheetOption>> _optionIndexes = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(string? Field, string Code), IssueCounter> _issueCounts = [];
+    private IReadOnlyList<SpreadsheetIssueSummary> _issueSummaryCache = [];
+    private bool _issueSummaryDirty;
     private int? _defaultMaxRows;
 
     // Bumped whenever a row changes (rows version) or a review filter changes (view version): the lists built from the rows are cached against them.
@@ -51,6 +68,7 @@ public abstract partial class SpreadsheetImporter
     private (int Version, IReadOnlyList<SpreadsheetRow> Rows) _invalidCache;
     private (int Version, IReadOnlyList<SpreadsheetRow> Rows) _discardedCache;
     private (int Rows, int View, IReadOnlyList<SpreadsheetRow> List) _visibleCache;
+    private (int Rows, int View, int Page, int Size, IReadOnlyList<SpreadsheetRow> List) _pageCache;
 
     private static IReadOnlyList<SpreadsheetRow> Cached(ref (int Version, IReadOnlyList<SpreadsheetRow> Rows) cache, int version, Func<IReadOnlyList<SpreadsheetRow>> build)
     {
@@ -65,17 +83,203 @@ public abstract partial class SpreadsheetImporter
 
     private void BumpView() => _viewVersion++;
 
+    // Copy-on-write snapshot of _rowArr: avoids copying the full array on every edit when no snapshot was taken,
+    // while guaranteeing any previously returned AllRows/VisibleReviewRows list remains an immutable snapshot.
+    private IReadOnlyList<SpreadsheetRow> SnapshotAllRows()
+    {
+        _rowArrShared = true;
+        return _rowArr;
+    }
+
+    private void EnsureRowArrayWritable()
+    {
+        if (!_rowArrShared) return;
+        _rowArr = _rowArr.AsSpan().ToArray();
+        _rowArrShared = false;
+    }
+
+    /// <summary>The total number of data rows after the header, computed in O(1).</summary>
+    public int RowCount => _rowArr.Length;
+
+    /// <summary>The number of importable rows (equals <c>ImportableRows.Count</c>), maintained incrementally in O(1).</summary>
+    public int ImportableCount { get; private set; }
+
+    /// <summary>The number of non-discarded rows with at least one error (equals <c>InvalidRows.Count</c>), maintained incrementally in O(1).</summary>
+    public int InvalidCount { get; private set; }
+
+    /// <summary>The number of discarded rows (equals <c>DiscardedRows.Count</c>), maintained incrementally in O(1).</summary>
+    public int DiscardedCount { get; private set; }
+
+    /// <summary>The number of rows with at least one edited cell, maintained incrementally in O(1).</summary>
+    public int EditedCount { get; private set; }
+
+    /// <summary>Aggregated counts of distinct rows per issue (<see cref="SpreadsheetRowIssue.Field"/> and <see cref="SpreadsheetRowIssue.Code"/>), ordered by descending row count. Maintained incrementally as rows change.</summary>
+    public IReadOnlyList<SpreadsheetIssueSummary> IssueSummary
+    {
+        get
+        {
+            if (!_issueSummaryDirty) return _issueSummaryCache;
+            if (_issueCounts.Count == 0)
+            {
+                _issueSummaryCache = [];
+            }
+            else
+            {
+                var list = new SpreadsheetIssueSummary[_issueCounts.Count];
+                var idx = 0;
+                foreach (var ((fieldKey, code), counter) in _issueCounts)
+                {
+                    var level = counter.ErrorCount > 0 ? SpreadsheetIssueLevel.Error
+                        : counter.WarningCount > 0 ? SpreadsheetIssueLevel.Warning
+                        : SpreadsheetIssueLevel.Info;
+                    list[idx++] = new SpreadsheetIssueSummary(fieldKey, code, level, counter.RowCount);
+                }
+                Array.Sort(list, static (a, b) =>
+                {
+                    var cmp = b.RowCount.CompareTo(a.RowCount);
+                    if (cmp != 0) return cmp;
+                    cmp = string.CompareOrdinal(a.Field, b.Field);
+                    return cmp != 0 ? cmp : string.CompareOrdinal(a.Code, b.Code);
+                });
+                _issueSummaryCache = list;
+            }
+            _issueSummaryDirty = false;
+            return _issueSummaryCache;
+        }
+    }
+
+    private void ResetSummaryCounters()
+    {
+        ImportableCount = 0;
+        InvalidCount = 0;
+        DiscardedCount = 0;
+        EditedCount = 0;
+        _issueCounts.Clear();
+        _issueSummaryCache = [];
+        _issueSummaryDirty = false;
+    }
+
+    private void SetRow(int index, SpreadsheetRow next)
+    {
+        var previous = _rowArr[index];
+        _rowArr[index] = next;
+        UpdateSummaryCounters(previous, next);
+    }
+
+    private void AddRowSummary(SpreadsheetRow row)
+    {
+        if (row.Importable) ImportableCount++;
+        if (row.DiscardReason is null && row.Status == SpreadsheetRowStatus.Blocking) InvalidCount++;
+        if (row.DiscardReason is not null) DiscardedCount++;
+        if (row.Edited) EditedCount++;
+        if (row.Issues.Count > 0) ApplyRowIssues(row.Issues, +1);
+    }
+
+    private void UpdateSummaryCounters(SpreadsheetRow? previous, SpreadsheetRow next)
+    {
+        if (previous is not null)
+        {
+            if (previous.Importable) ImportableCount--;
+            if (previous.DiscardReason is null && previous.Status == SpreadsheetRowStatus.Blocking) InvalidCount--;
+            if (previous.DiscardReason is not null) DiscardedCount--;
+            if (previous.Edited) EditedCount--;
+            if (previous.Issues.Count > 0) ApplyRowIssues(previous.Issues, -1);
+        }
+        AddRowSummary(next);
+    }
+
+    private void ApplyRowIssues(IReadOnlyList<SpreadsheetRowIssue> issues, int delta)
+    {
+        var count = issues.Count;
+        for (var i = 0; i < count; i++)
+        {
+            var issue = issues[i];
+            // Deduplicate distinct (Field, Code) pairs within one row without allocating a HashSet.
+            var duplicate = false;
+            for (var prev = 0; prev < i; prev++)
+            {
+                if (issues[prev].Code == issue.Code && issues[prev].Field == issue.Field)
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (duplicate) continue;
+
+            // Compute highest severity for this (Field, Code) within the row.
+            var maxLevel = issue.Level;
+            for (var next = i + 1; next < count; next++)
+            {
+                if (issues[next].Code == issue.Code && issues[next].Field == issue.Field && issues[next].Level > maxLevel)
+                {
+                    maxLevel = issues[next].Level;
+                }
+            }
+
+            var key = (issue.Field, issue.Code);
+            _issueCounts.TryGetValue(key, out var entry);
+            entry.RowCount += delta;
+            if (maxLevel == SpreadsheetIssueLevel.Error) entry.ErrorCount += delta;
+            else if (maxLevel == SpreadsheetIssueLevel.Warning) entry.WarningCount += delta;
+
+            if (entry.RowCount <= 0) _issueCounts.Remove(key);
+            else _issueCounts[key] = entry;
+            _issueSummaryDirty = true;
+        }
+    }
+
     /// <summary>Every data row after the header, discarded ones included. The list is a snapshot: it does not change when you edit afterwards, and it is rebuilt on the next access after a change.</summary>
-    public IReadOnlyList<SpreadsheetRow> AllRows => Cached(ref _allCache, _rowsVersion, () => _rowArr.AsSpan().ToArray());
+    public IReadOnlyList<SpreadsheetRow> AllRows => Cached(ref _allCache, _rowsVersion, SnapshotAllRows);
 
     /// <summary>The rows that would be sent on submit. The list is cached until a row changes.</summary>
-    public IReadOnlyList<SpreadsheetRow> ImportableRows => Cached(ref _importableCache, _rowsVersion, () => _rowArr.Where(r => r.Importable).ToArray());
+    public IReadOnlyList<SpreadsheetRow> ImportableRows => Cached(ref _importableCache, _rowsVersion, BuildImportableRows);
 
     /// <summary>The rows with at least one error that are not discarded. The list is cached until a row changes.</summary>
-    public IReadOnlyList<SpreadsheetRow> InvalidRows => Cached(ref _invalidCache, _rowsVersion, () => _rowArr.Where(r => r.DiscardReason is null && r.Status == SpreadsheetRowStatus.Blocking).ToArray());
+    public IReadOnlyList<SpreadsheetRow> InvalidRows => Cached(ref _invalidCache, _rowsVersion, BuildInvalidRows);
 
     /// <summary>The rows left out of the import for any reason. The list is cached until a row changes.</summary>
-    public IReadOnlyList<SpreadsheetRow> DiscardedRows => Cached(ref _discardedCache, _rowsVersion, () => _rowArr.Where(r => r.DiscardReason is not null).ToArray());
+    public IReadOnlyList<SpreadsheetRow> DiscardedRows => Cached(ref _discardedCache, _rowsVersion, BuildDiscardedRows);
+
+    private IReadOnlyList<SpreadsheetRow> BuildImportableRows()
+    {
+        var count = ImportableCount;
+        if (count == 0) return [];
+        if (count == _rowArr.Length) return SnapshotAllRows();
+        var result = new SpreadsheetRow[count];
+        var at = 0;
+        foreach (var row in _rowArr)
+        {
+            if (row.Importable) result[at++] = row;
+        }
+        return result;
+    }
+
+    private IReadOnlyList<SpreadsheetRow> BuildInvalidRows()
+    {
+        var count = InvalidCount;
+        if (count == 0) return [];
+        var result = new SpreadsheetRow[count];
+        var at = 0;
+        foreach (var row in _rowArr)
+        {
+            if (row.DiscardReason is null && row.Status == SpreadsheetRowStatus.Blocking) result[at++] = row;
+        }
+        return result;
+    }
+
+    private IReadOnlyList<SpreadsheetRow> BuildDiscardedRows()
+    {
+        var count = DiscardedCount;
+        if (count == 0) return [];
+        if (count == _rowArr.Length) return SnapshotAllRows();
+        var result = new SpreadsheetRow[count];
+        var at = 0;
+        foreach (var row in _rowArr)
+        {
+            if (row.DiscardReason is not null) result[at++] = row;
+        }
+        return result;
+    }
 
     /// <summary>The fields with status <see cref="SpreadsheetColumnStatus.Missing"/>. Submission is blocked while this is not empty.</summary>
     public IReadOnlyList<SpreadsheetFieldState> MissingFields => _missingFields;
@@ -189,11 +393,28 @@ public abstract partial class SpreadsheetImporter
             _openQuestions = [];
             _dataRows = [];
             _dataRowNumbers = [];
+            _cellDiagnostics = null;
             _parsed = [];
             _rowArr = [];
+            _rowArrShared = false;
             _keyGroups.Clear();
+            ResetSummaryCounters();
             BumpRows();
             return;
+        }
+
+        if (sheet.CellDiagnostics is { Count: > 0 } diags)
+        {
+            var map = new Dictionary<(int RowNumber, int ColumnIndex), SpreadsheetCellDiagnostic>(diags.Count);
+            foreach (var diag in diags)
+            {
+                map[(diag.RowNumber, diag.ColumnIndex)] = diag;
+            }
+            _cellDiagnostics = map;
+        }
+        else
+        {
+            _cellDiagnostics = null;
         }
 
         Headers = sheet.Rows[_headerRowIndex];
@@ -314,12 +535,16 @@ public abstract partial class SpreadsheetImporter
             if (parsed[i].DuplicateKey is { } key) IndexAdd(key, i);
         }
 
+        ResetSummaryCounters();
         var rows = new SpreadsheetRow[parsed.Count];
         for (var i = 0; i < rows.Length; i++)
         {
-            rows[i] = BuildRow(parsed[i]);
+            var row = BuildRow(parsed[i]);
+            rows[i] = row;
+            AddRowSummary(row);
         }
         _rowArr = rows;
+        _rowArrShared = false;
         BumpRows();
 
         // 4. Build value questions
@@ -329,200 +554,36 @@ public abstract partial class SpreadsheetImporter
     private ParsedRow ParseRow(int rIdx)
     {
         var rawCells = _dataRows[rIdx];
+        var rowNumber = _dataRowNumbers[rIdx];
         var rowValues = new object?[_fields.Count];
         var cellViews = new Dictionary<string, SpreadsheetCellView>(_fields.Count, StringComparer.Ordinal);
-        var rowIssues = new List<SpreadsheetRowIssue>();
+        var cellIssues = new List<SpreadsheetRowIssue>();
         List<UnknownEntry>? unknown = null;
         var skippedByValue = false;
         var rowEdited = false;
 
         for (var fieldIndex = 0; fieldIndex < _fields.Count; fieldIndex++)
         {
-            var fState = _fields[fieldIndex];
-            var col = fState.Column;
-            string originalText;
-            if (!string.IsNullOrEmpty(col.From) && cellViews.TryGetValue(col.From, out var fromCell))
-            {
-                originalText = fromCell.Text;
-            }
-            else if (fState.HeaderIndex is { } hi && hi < rawCells.Count)
-            {
-                originalText = rawCells[hi];
-            }
-            else
-            {
-                originalText = "";
-            }
-
-            var hasEdit = _edits.TryGetValue((rIdx, col.Key), out var editedText);
-            var cellText = hasEdit ? editedText! : originalText;
-            if (hasEdit) rowEdited = true;
-
-            object? parsedVal = null;
-            var displayText = cellText;
-            var defaulted = false;
-            var created = false;
-            SpreadsheetRowIssue? fieldIssue = null;
-
-            if (string.IsNullOrWhiteSpace(cellText))
-            {
-                if (col.HasDefault)
-                {
-                    parsedVal = col.DefaultBoxed;
-                    displayText = SpreadsheetValueConverter.DisplayText(col, col.DefaultBoxed);
-                    defaulted = true;
-                }
-                else if (col.Required)
-                {
-                    fieldIssue = new SpreadsheetRowIssue(col.Key, "required", SpreadsheetIssueLevel.Error, "Required value is missing", []);
-                    rowIssues.Add(fieldIssue);
-                }
-            }
-            else if (col.Kind == SpreadsheetColumnKind.Select)
-            {
-                var matchedOpt = MatchSelectOption(col, cellText);
-                if (matchedOpt is not null)
-                {
-                    parsedVal = col.ConvertLoose(matchedOpt.Value);
-                    displayText = matchedOpt.Label;
-                }
-                else
-                {
-                    var normKey = NormalizeText(cellText);
-                    var qId = $"{col.Key}::{normKey}";
-                    _valueAnswers.TryGetValue(qId, out var userAns);
-                    var effectiveAns = userAns ?? PolicyToAnswer(col.UnknownPolicy);
-
-                    if (col.UnknownPolicy != SpreadsheetUnknownValuePolicy.Error)
-                    {
-                        (unknown ??= []).Add(new UnknownEntry(qId, col, cellText, normKey));
-                    }
-
-                    if (effectiveAns is not null)
-                    {
-                        switch (effectiveAns.Action)
-                        {
-                            case SpreadsheetValueAnswerAction.Map:
-                                parsedVal = col.ConvertLoose(effectiveAns.MappedValue);
-                                displayText = effectiveAns.MappedLabel ?? effectiveAns.MappedValue ?? cellText;
-                                break;
-                            case SpreadsheetValueAnswerAction.Create:
-                                parsedVal = col.ConvertLoose(cellText);
-                                displayText = cellText;
-                                created = true;
-                                break;
-                            case SpreadsheetValueAnswerAction.LeaveEmpty:
-                                parsedVal = null;
-                                displayText = "";
-                                break;
-                            case SpreadsheetValueAnswerAction.SkipRows:
-                                skippedByValue = true;
-                                fieldIssue = new SpreadsheetRowIssue(col.Key, "value.skipped", SpreadsheetIssueLevel.Info, $"Left out: \"{cellText}\" is set to skip its rows", [cellText]);
-                                rowIssues.Add(fieldIssue);
-                                break;
-                        }
-                    }
-                    else
-                    {
-                        var code = col.UnknownPolicy == SpreadsheetUnknownValuePolicy.Error ? "value.not-found" : "value.unknown";
-                        var msg = col.UnknownPolicy == SpreadsheetUnknownValuePolicy.Error
-                            ? $"\"{cellText}\" is not a known value"
-                            : $"\"{cellText}\" is not a known value · choose it in Values";
-                        fieldIssue = new SpreadsheetRowIssue(col.Key, code, SpreadsheetIssueLevel.Error, msg, [cellText]);
-                        rowIssues.Add(fieldIssue);
-                    }
-                }
-            }
-            else
-            {
-                if (!TryParseCell(col, cellText, InvariantNumbers, out parsedVal, out var parsedText, out var parseErr, out var localizable, out var parseFailure))
-                {
-                    if (parseFailure is not null)
-                    {
-                        // The column's own parser threw: a failure of the host, so the uploader gets the generic issue and the log the exception.
-                        NoteHostFailure($"the parser of the column '{col.Key}'", parseFailure);
-                        fieldIssue = RowFailedIssue(col.Key);
-                        rowIssues.Add(fieldIssue);
-                    }
-                    else
-                    {
-                        // Only a failure of the built-in text reading carries the cell text as an argument, so the component can show it in the
-                        // user's locale. A refusal by the column's own parser, or by the property type (1.5 in a whole number column), is shown as written.
-                        fieldIssue = new SpreadsheetRowIssue(col.Key, col.Kind.ToString().ToLowerInvariant(), SpreadsheetIssueLevel.Error, parseErr!, localizable ? [cellText] : null);
-                        rowIssues.Add(fieldIssue);
-                    }
-                }
-                else
-                {
-                    displayText = parsedText ?? cellText;
-                }
-            }
-
-            // Run field rules on non-empty parsed values
-            if (parsedVal is not null && col.Rules is { Count: > 0 })
-            {
-                for (var ruleIndex = 0; ruleIndex < col.Rules.Count; ruleIndex++)
-                {
-                    var rule = col.Rules[ruleIndex];
-                    if (_ruleTimeouts.TryGetValue((col.Key, ruleIndex), out var seen) && Schema.RuleTimeoutLimit > 0 && seen >= Schema.RuleTimeoutLimit)
-                    {
-                        // A stopped rule no longer runs its regex, but its values are not waved through: they get the same issue a timeout gets,
-                        // so a hostile file cannot make the values after the limit importable.
-                        var skipped = _failedRules.Contains((col.Key, ruleIndex))
-                            ? RowFailedIssue(col.Key)
-                            : new SpreadsheetRowIssue(col.Key, "pattern", rule.Level, "The format could not be checked in time", ["timeout"]);
-                        rowIssues.Add(skipped);
-                        fieldIssue ??= skipped;
-                        continue;
-                    }
-                    var passed = RunRule(rule, parsedVal, out var timedOut, out var ruleFailure);
-                    if (ruleFailure is not null)
-                    {
-                        // The rule could not decide, so the row cannot be trusted whatever the level of the rule: it is blocked like a row the host's setter refuses.
-                        // The uploader gets the generic issue, the log gets the exception, and the circuit breaker of the timeouts stops a rule that keeps throwing.
-                        var failedCount = _ruleTimeouts.GetValueOrDefault((col.Key, ruleIndex)) + 1;
-                        _ruleTimeouts[(col.Key, ruleIndex)] = failedCount;
-                        _failedRules.Add((col.Key, ruleIndex));
-                        var stopsNow = Schema.RuleTimeoutLimit > 0 && failedCount == Schema.RuleTimeoutLimit;
-                        if (stopsNow)
-                        {
-                            _disabledRules.Add(new SpreadsheetDisabledRule(col.Key, rule.Code, failedCount, SpreadsheetDisabledReason.Failures));
-                        }
-                        NoteHostFailure($"the rule '{rule.Code}' of the column '{col.Key}'", ruleFailure, stopsNow);
-                        var failed = RowFailedIssue(col.Key);
-                        rowIssues.Add(failed);
-                        fieldIssue ??= failed;
-                        continue;
-                    }
-                    if (timedOut)
-                    {
-                        var count = _ruleTimeouts.GetValueOrDefault((col.Key, ruleIndex)) + 1;
-                        _ruleTimeouts[(col.Key, ruleIndex)] = count;
-                        if (Schema.RuleTimeoutLimit > 0 && count == Schema.RuleTimeoutLimit)
-                        {
-                            _disabledRules.Add(new SpreadsheetDisabledRule(col.Key, rule.Code, count));
-                        }
-                    }
-                    if (!passed)
-                    {
-                        var ruleIssue = timedOut
-                            ? new SpreadsheetRowIssue(col.Key, "pattern", rule.Level, "The format could not be checked in time", ["timeout"])
-                            : new SpreadsheetRowIssue(col.Key, rule.Code, rule.Level, rule.Message, rule.MessageArgs);
-                        rowIssues.Add(ruleIssue);
-                        fieldIssue ??= ruleIssue;
-                    }
-                }
-            }
-
+            ParseCell(rIdx, rowNumber, rawCells, fieldIndex, cellViews, cellIssues, ref unknown,
+                out var parsedVal, out var cellSkipped, out var cellEdited);
             rowValues[fieldIndex] = parsedVal;
-            cellViews[col.Key] = new SpreadsheetCellView(cellText, originalText, displayText, hasEdit, defaulted, created, fieldIssue);
+            if (cellSkipped) skippedByValue = true;
+            if (cellEdited) rowEdited = true;
         }
 
-        var extraIssues = Schema.CheckRow(rowValues, out var rowFailure);
+        var rowCheckIssues = Schema.CheckRow(rowValues, out var rowFailure);
         if (rowFailure is not null) NoteHostFailure("the row factory, a property setter or ValidateRow", rowFailure);
-        if (extraIssues is { Count: > 0 })
+
+        List<SpreadsheetRowIssue> allIssues;
+        if (rowCheckIssues is { Count: > 0 })
         {
-            rowIssues.AddRange(extraIssues);
+            allIssues = new List<SpreadsheetRowIssue>(cellIssues.Count + rowCheckIssues.Count);
+            allIssues.AddRange(cellIssues);
+            allIssues.AddRange(rowCheckIssues);
+        }
+        else
+        {
+            allIssues = cellIssues;
         }
 
         string? duplicateKey = null;
@@ -535,15 +596,239 @@ public abstract partial class SpreadsheetImporter
         return new ParsedRow
         {
             Index = rIdx,
-            RowNumber = _dataRowNumbers[rIdx],
+            RowNumber = rowNumber,
             Values = rowValues,
             Cells = cellViews,
-            Issues = rowIssues,
+            CellIssues = cellIssues,
+            RowCheckIssues = rowCheckIssues,
+            Issues = allIssues,
             SkippedByValue = skippedByValue,
             Edited = rowEdited,
             Unknown = unknown is null ? NoUnknown : unknown.ToArray(),
             DuplicateKey = duplicateKey,
         };
+    }
+
+    private void ParseCell(
+        int rIdx,
+        int rowNumber,
+        IReadOnlyList<string> rawCells,
+        int fieldIndex,
+        Dictionary<string, SpreadsheetCellView> cellViews,
+        List<SpreadsheetRowIssue> rowIssues,
+        ref List<UnknownEntry>? unknown,
+        out object? parsedVal,
+        out bool skippedByValue,
+        out bool hasEdit)
+    {
+        var fState = _fields[fieldIndex];
+        var col = fState.Column;
+        string originalText;
+        if (!string.IsNullOrEmpty(col.From) && cellViews.TryGetValue(col.From, out var fromCell))
+        {
+            originalText = fromCell.Text;
+        }
+        else if (fState.HeaderIndex is { } hi && hi < rawCells.Count)
+        {
+            originalText = rawCells[hi];
+        }
+        else
+        {
+            originalText = "";
+        }
+
+        hasEdit = _edits.TryGetValue((rIdx, col.Key), out var editedText);
+        var cellText = hasEdit ? editedText! : originalText;
+
+        parsedVal = null;
+        skippedByValue = false;
+        var displayText = cellText;
+        var defaulted = false;
+        var created = false;
+        SpreadsheetRowIssue? fieldIssue = null;
+
+        // Workbook-level cell diagnostics (Excel errors / uncached formulas) apply to the original workbook cell until edited.
+        SpreadsheetCellDiagnostic? diagnostic = null;
+        if (!hasEdit && string.IsNullOrEmpty(col.From) && fState.HeaderIndex is { } diagColIdx && _cellDiagnostics is not null)
+        {
+            _cellDiagnostics.TryGetValue((rowNumber, diagColIdx), out diagnostic);
+        }
+
+        if (diagnostic is { Kind: SpreadsheetCellDiagnosticKind.ExcelError })
+        {
+            var rawError = string.IsNullOrEmpty(diagnostic.RawText) ? cellText : diagnostic.RawText;
+            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.excel-error", SpreadsheetIssueLevel.Error, $"The file holds the error {rawError}", [rawError]);
+            rowIssues.Add(fieldIssue);
+            cellViews[col.Key] = new SpreadsheetCellView(cellText, originalText, displayText, hasEdit, defaulted, created, fieldIssue);
+            return;
+        }
+
+        if (diagnostic is { Kind: SpreadsheetCellDiagnosticKind.UncachedFormulaError })
+        {
+            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.formula-uncached", SpreadsheetIssueLevel.Error, "The file has no value for this formula", []);
+            rowIssues.Add(fieldIssue);
+            cellViews[col.Key] = new SpreadsheetCellView(cellText, originalText, displayText, hasEdit, defaulted, created, fieldIssue);
+            return;
+        }
+
+        if (diagnostic is { Kind: SpreadsheetCellDiagnosticKind.UncachedFormulaWarning })
+        {
+            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.formula-uncached", SpreadsheetIssueLevel.Warning, "The file has no value for this formula", []);
+            rowIssues.Add(fieldIssue);
+        }
+
+        if (string.IsNullOrWhiteSpace(cellText))
+        {
+            if (col.HasDefault)
+            {
+                parsedVal = col.DefaultBoxed;
+                displayText = SpreadsheetValueConverter.DisplayText(col, col.DefaultBoxed);
+                defaulted = true;
+            }
+            else if (col.Required)
+            {
+                var reqIssue = new SpreadsheetRowIssue(col.Key, "required", SpreadsheetIssueLevel.Error, "Required value is missing", []);
+                rowIssues.Add(reqIssue);
+                fieldIssue = reqIssue;
+            }
+        }
+        else if (col.Kind == SpreadsheetColumnKind.Select)
+        {
+            var matchedOpt = MatchSelectOption(col, cellText);
+            if (matchedOpt is not null)
+            {
+                parsedVal = col.ConvertLoose(matchedOpt.Value);
+                displayText = matchedOpt.Label;
+            }
+            else
+            {
+                var normKey = NormalizeText(cellText);
+                var qId = $"{col.Key}::{normKey}";
+                _valueAnswers.TryGetValue(qId, out var userAns);
+                var effectiveAns = userAns ?? PolicyToAnswer(col.UnknownPolicy);
+
+                if (col.UnknownPolicy != SpreadsheetUnknownValuePolicy.Error)
+                {
+                    (unknown ??= []).Add(new UnknownEntry(qId, col, cellText, normKey));
+                }
+
+                if (effectiveAns is not null)
+                {
+                    switch (effectiveAns.Action)
+                    {
+                        case SpreadsheetValueAnswerAction.Map:
+                            parsedVal = col.ConvertLoose(effectiveAns.MappedValue);
+                            displayText = effectiveAns.MappedLabel ?? effectiveAns.MappedValue ?? cellText;
+                            break;
+                        case SpreadsheetValueAnswerAction.Create:
+                            parsedVal = col.ConvertLoose(cellText);
+                            displayText = cellText;
+                            created = true;
+                            break;
+                        case SpreadsheetValueAnswerAction.LeaveEmpty:
+                            parsedVal = null;
+                            displayText = "";
+                            break;
+                        case SpreadsheetValueAnswerAction.SkipRows:
+                            skippedByValue = true;
+                            fieldIssue = new SpreadsheetRowIssue(col.Key, "value.skipped", SpreadsheetIssueLevel.Info, $"Left out: \"{cellText}\" is set to skip its rows", [cellText]);
+                            rowIssues.Add(fieldIssue);
+                            break;
+                    }
+                }
+                else
+                {
+                    var code = col.UnknownPolicy == SpreadsheetUnknownValuePolicy.Error ? "value.not-found" : "value.unknown";
+                    var msg = col.UnknownPolicy == SpreadsheetUnknownValuePolicy.Error
+                        ? $"\"{cellText}\" is not a known value"
+                        : $"\"{cellText}\" is not a known value · choose it in Values";
+                    fieldIssue = new SpreadsheetRowIssue(col.Key, code, SpreadsheetIssueLevel.Error, msg, [cellText]);
+                    rowIssues.Add(fieldIssue);
+                }
+            }
+        }
+        else
+        {
+            if (!TryParseCell(col, cellText, InvariantNumbers, out parsedVal, out var parsedText, out var parseErr, out var localizable, out var parseFailure))
+            {
+                if (parseFailure is not null)
+                {
+                    // The column's own parser threw: a failure of the host, so the uploader gets the generic issue and the log the exception.
+                    NoteHostFailure($"the parser of the column '{col.Key}'", parseFailure);
+                    fieldIssue = RowFailedIssue(col.Key);
+                    rowIssues.Add(fieldIssue);
+                }
+                else
+                {
+                    // Only a failure of the built-in text reading carries the cell text as an argument, so the component can show it in the
+                    // user's locale. A refusal by the column's own parser, or by the property type (1.5 in a whole number column), is shown as written.
+                    fieldIssue = new SpreadsheetRowIssue(col.Key, col.Kind.ToString().ToLowerInvariant(), SpreadsheetIssueLevel.Error, parseErr!, localizable ? [cellText] : null);
+                    rowIssues.Add(fieldIssue);
+                }
+            }
+            else
+            {
+                displayText = parsedText ?? cellText;
+            }
+        }
+
+        // Run field rules on non-empty parsed values
+        if (parsedVal is not null && col.Rules is { Count: > 0 })
+        {
+            for (var ruleIndex = 0; ruleIndex < col.Rules.Count; ruleIndex++)
+            {
+                var rule = col.Rules[ruleIndex];
+                if (_ruleTimeouts.TryGetValue((col.Key, ruleIndex), out var seen) && Schema.RuleTimeoutLimit > 0 && seen >= Schema.RuleTimeoutLimit)
+                {
+                    // A stopped rule no longer runs its regex, but its values are not waved through: they get the same issue a timeout gets,
+                    // so a hostile file cannot make the values after the limit importable.
+                    var skipped = _failedRules.Contains((col.Key, ruleIndex))
+                        ? RowFailedIssue(col.Key)
+                        : new SpreadsheetRowIssue(col.Key, "pattern", rule.Level, "The format could not be checked in time", ["timeout"]);
+                    rowIssues.Add(skipped);
+                    fieldIssue ??= skipped;
+                    continue;
+                }
+                var passed = RunRule(rule, parsedVal, out var timedOut, out var ruleFailure);
+                if (ruleFailure is not null)
+                {
+                    // The rule could not decide, so the row cannot be trusted whatever the level of the rule: it is blocked like a row the host's setter refuses.
+                    // The uploader gets the generic issue, the log gets the exception, and the circuit breaker of the timeouts stops a rule that keeps throwing.
+                    var failedCount = _ruleTimeouts.GetValueOrDefault((col.Key, ruleIndex)) + 1;
+                    _ruleTimeouts[(col.Key, ruleIndex)] = failedCount;
+                    _failedRules.Add((col.Key, ruleIndex));
+                    var stopsNow = Schema.RuleTimeoutLimit > 0 && failedCount == Schema.RuleTimeoutLimit;
+                    if (stopsNow)
+                    {
+                        _disabledRules.Add(new SpreadsheetDisabledRule(col.Key, rule.Code, failedCount, SpreadsheetDisabledReason.Failures));
+                    }
+                    NoteHostFailure($"the rule '{rule.Code}' of the column '{col.Key}'", ruleFailure, stopsNow);
+                    var failed = RowFailedIssue(col.Key);
+                    rowIssues.Add(failed);
+                    fieldIssue ??= failed;
+                    continue;
+                }
+                if (timedOut)
+                {
+                    var count = _ruleTimeouts.GetValueOrDefault((col.Key, ruleIndex)) + 1;
+                    _ruleTimeouts[(col.Key, ruleIndex)] = count;
+                    if (Schema.RuleTimeoutLimit > 0 && count == Schema.RuleTimeoutLimit)
+                    {
+                        _disabledRules.Add(new SpreadsheetDisabledRule(col.Key, rule.Code, count));
+                    }
+                }
+                if (!passed)
+                {
+                    var ruleIssue = timedOut
+                        ? new SpreadsheetRowIssue(col.Key, "pattern", rule.Level, "The format could not be checked in time", ["timeout"])
+                        : new SpreadsheetRowIssue(col.Key, rule.Code, rule.Level, rule.Message, rule.MessageArgs);
+                    rowIssues.Add(ruleIssue);
+                    fieldIssue ??= ruleIssue;
+                }
+            }
+        }
+
+        cellViews[col.Key] = new SpreadsheetCellView(cellText, originalText, displayText, hasEdit, defaulted, created, fieldIssue);
     }
 
     // Applies the checks that look beyond the row's own cells and builds the public row.
@@ -579,9 +864,7 @@ public abstract partial class SpreadsheetImporter
 
         var mode = SpreadsheetRowMode.Create;
         var existingDiscard = false;
-        if (Schema.RowKeyIndex >= 0
-            && KeyText(pr.Values[Schema.RowKeyIndex]) is { Length: > 0 } keyStr
-            && IsExistingKey(keyStr))
+        if (RowKeyText(pr) is { Length: > 0 } keyStr && IsExistingKey(keyStr))
         {
             if (Schema.ExistingAction == SpreadsheetExistingAction.Update)
             {
@@ -641,6 +924,9 @@ public abstract partial class SpreadsheetImporter
     // The key of a row as text, the same for the duplicate check, the existing-record check and the lookup: invariant, so a number or a date key does not depend on the culture.
     private static string KeyText(object? value) => SpreadsheetValueConverter.KeyText(value);
 
+    // The key an existing record is looked up by, or null without a row key.
+    private string? RowKeyText(ParsedRow row) => Schema.RowKeyIndex < 0 ? null : row.KeyText ??= KeyText(row.Values[Schema.RowKeyIndex]);
+
     private bool IsExistingKey(string key)
     {
         if (Schema.IsStoredKey(key)) return true;
@@ -652,6 +938,193 @@ public abstract partial class SpreadsheetImporter
     }
 
     // Incremental updates
+
+    /// <summary>Re-parses only the specified column (and any columns derived from it via <see cref="SpreadsheetColumnSchema.From"/>) for the given rows, avoiding re-parsing unaffected columns.</summary>
+    private void ReparseColumn(IEnumerable<int> rowIndexes, string fieldKey, bool alwaysRebuildQuestions)
+    {
+        try
+        {
+            ReparseColumnCore(rowIndexes, fieldKey, alwaysRebuildQuestions);
+        }
+        finally
+        {
+            FlushHostFailures();
+        }
+    }
+
+    private void ReparseColumnCore(IEnumerable<int> rowIndexes, string fieldKey, bool alwaysRebuildQuestions)
+    {
+        var affectedIndexes = CollectAffectedFieldIndexes(fieldKey);
+        if (affectedIndexes.Count == 0) return;
+
+        // If every column in the schema is affected (for example a single-column schema), the full row parse is equivalent and avoids cloning.
+        if (affectedIndexes.Count == _fields.Count)
+        {
+            ReparseRowsCore(rowIndexes, alwaysRebuildQuestions);
+            return;
+        }
+
+        var affectedKeys = new HashSet<string>(affectedIndexes.Count, StringComparer.Ordinal);
+        var affectsRowKey = false;
+        foreach (var fi in affectedIndexes)
+        {
+            affectedKeys.Add(_fields[fi].Column.Key);
+            if (fi == Schema.RowKeyIndex) affectsRowKey = true;
+        }
+
+        var touched = new HashSet<int>();
+        var unknownChanged = false;
+        foreach (var rIdx in rowIndexes)
+        {
+            if (rIdx < 0 || rIdx >= _parsed.Count) continue;
+            var old = _parsed[rIdx];
+            var fresh = ReparseRowColumns(old, affectedIndexes, affectedKeys, affectsRowKey);
+            _parsed[rIdx] = fresh;
+            _asyncChecked.Remove(rIdx);
+            _asyncIssues.Remove(rIdx);
+            MarkAsyncDirty();
+            touched.Add(rIdx);
+            unknownChanged |= !SameUnknown(old.Unknown, fresh.Unknown);
+
+            if (old.DuplicateKey != fresh.DuplicateKey)
+            {
+                if (old.DuplicateKey is { } oldKey && IndexRemove(oldKey, rIdx) is { } oldGroup)
+                {
+                    touched.UnionWith(oldGroup);
+                }
+                if (fresh.DuplicateKey is { } newKey)
+                {
+                    touched.UnionWith(IndexAdd(newKey, rIdx));
+                }
+            }
+        }
+
+        if (touched.Count > 0)
+        {
+            EnsureRowArrayWritable();
+            foreach (var t in touched)
+            {
+                SetRow(t, BuildRow(_parsed[t]));
+            }
+            BumpRows();
+        }
+        if (alwaysRebuildQuestions || unknownChanged) RebuildQuestions();
+    }
+
+    // Finds the field index for fieldKey plus any columns transitively derived from it via Column.From, in schema order.
+    private List<int> CollectAffectedFieldIndexes(string fieldKey)
+    {
+        var result = new List<int>(1);
+        HashSet<string>? transitive = null;
+        for (var i = 0; i < _fields.Count; i++)
+        {
+            var col = _fields[i].Column;
+            if (string.Equals(col.Key, fieldKey, StringComparison.Ordinal))
+            {
+                result.Add(i);
+                transitive = new HashSet<string>(StringComparer.Ordinal) { col.Key };
+            }
+            else if (transitive is not null && !string.IsNullOrEmpty(col.From) && transitive.Contains(col.From))
+            {
+                result.Add(i);
+                transitive.Add(col.Key);
+            }
+        }
+        return result;
+    }
+
+    private ParsedRow ReparseRowColumns(ParsedRow old, List<int> affectedIndexes, HashSet<string> affectedKeys, bool affectsRowKey)
+    {
+        var rIdx = old.Index;
+        var rawCells = _dataRows[rIdx];
+        var rowValues = (object?[])old.Values.Clone();
+        var cellViews = new Dictionary<string, SpreadsheetCellView>(old.Cells, StringComparer.Ordinal);
+
+        var cellIssues = new List<SpreadsheetRowIssue>(old.CellIssues.Count);
+        var skippedByValue = false;
+        foreach (var issue in old.CellIssues)
+        {
+            if (issue.Field is not null && affectedKeys.Contains(issue.Field)) continue;
+            cellIssues.Add(issue);
+            if (issue.Code == "value.skipped") skippedByValue = true;
+        }
+
+        List<UnknownEntry>? unknown = null;
+        foreach (var u in old.Unknown)
+        {
+            if (!affectedKeys.Contains(u.Column.Key))
+            {
+                (unknown ??= []).Add(u);
+            }
+        }
+
+        foreach (var fieldIndex in affectedIndexes)
+        {
+            ParseCell(rIdx, old.RowNumber, rawCells, fieldIndex, cellViews, cellIssues, ref unknown,
+                out var parsedVal, out var cellSkipped, out _);
+            rowValues[fieldIndex] = parsedVal;
+            if (cellSkipped) skippedByValue = true;
+        }
+
+        // Reparsed entries were appended after retained ones. Restore full-pass field order
+        // while preserving the original order of multiple diagnostics on the same field.
+        int FieldOrder(string? key)
+        {
+            for (var i = 0; i < _fields.Count; i++)
+                if (_fields[i].Column.Key == key) return i;
+            return -1;
+        }
+
+        if (cellIssues.Count > 1) cellIssues = cellIssues.OrderBy(issue => FieldOrder(issue.Field)).ToList();
+        if (unknown is { Count: > 1 }) unknown = unknown.OrderBy(entry => FieldOrder(entry.Column.Key)).ToList();
+
+        var rowEdited = false;
+        foreach (var cv in cellViews.Values)
+        {
+            if (cv.Edited)
+            {
+                rowEdited = true;
+                break;
+            }
+        }
+
+        var rowCheckIssues = Schema.CheckRow(rowValues, out var rowFailure);
+        if (rowFailure is not null) NoteHostFailure("the row factory, a property setter or ValidateRow", rowFailure);
+
+        List<SpreadsheetRowIssue> allIssues;
+        if (rowCheckIssues is { Count: > 0 })
+        {
+            allIssues = new List<SpreadsheetRowIssue>(cellIssues.Count + rowCheckIssues.Count);
+            allIssues.AddRange(cellIssues);
+            allIssues.AddRange(rowCheckIssues);
+        }
+        else
+        {
+            allIssues = cellIssues;
+        }
+
+        var duplicateKey = old.DuplicateKey;
+        if (affectsRowKey && Schema.RowKeyIndex >= 0)
+        {
+            var key = KeyText(rowValues[Schema.RowKeyIndex]).Trim().ToLowerInvariant();
+            duplicateKey = string.IsNullOrEmpty(key) ? null : key;
+        }
+
+        return new ParsedRow
+        {
+            Index = rIdx,
+            RowNumber = old.RowNumber,
+            Values = rowValues,
+            Cells = cellViews,
+            CellIssues = cellIssues,
+            RowCheckIssues = rowCheckIssues,
+            Issues = allIssues,
+            SkippedByValue = skippedByValue,
+            Edited = rowEdited,
+            Unknown = unknown is null ? NoUnknown : unknown.ToArray(),
+            DuplicateKey = duplicateKey,
+        };
+    }
 
     /// <summary>Re-parses the given rows and updates everything that depends on them: the duplicate-key index (and the other rows of the keys concerned), the rows and, when asked or when their unknown values changed, the value questions.</summary>
     private void ReparseRows(IEnumerable<int> rowIndexes, bool alwaysRebuildQuestions)
@@ -695,11 +1168,15 @@ public abstract partial class SpreadsheetImporter
             }
         }
 
-        foreach (var t in touched)
+        if (touched.Count > 0)
         {
-            _rowArr[t] = BuildRow(_parsed[t]);
+            EnsureRowArrayWritable();
+            foreach (var t in touched)
+            {
+                SetRow(t, BuildRow(_parsed[t]));
+            }
+            BumpRows();
         }
-        if (touched.Count > 0) BumpRows();
         if (alwaysRebuildQuestions || unknownChanged) RebuildQuestions();
     }
 
@@ -709,17 +1186,25 @@ public abstract partial class SpreadsheetImporter
         foreach (var i in rowIndexes)
         {
             if (i < 0 || i >= _parsed.Count) continue;
-            _rowArr[i] = BuildRow(_parsed[i]);
-            any = true;
+            if (!any)
+            {
+                EnsureRowArrayWritable();
+                any = true;
+            }
+            SetRow(i, BuildRow(_parsed[i]));
         }
         if (any) BumpRows();
     }
 
     private void RefinalizeAll()
     {
+        EnsureRowArrayWritable();
+        ResetSummaryCounters();
         for (var i = 0; i < _parsed.Count; i++)
         {
-            _rowArr[i] = BuildRow(_parsed[i]);
+            var row = BuildRow(_parsed[i]);
+            _rowArr[i] = row;
+            AddRowSummary(row);
         }
         BumpRows();
     }

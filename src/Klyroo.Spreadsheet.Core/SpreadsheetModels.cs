@@ -166,9 +166,9 @@ public enum SpreadsheetSubmitStatus
     Running,
     /// <summary>The last submit finished. Rows may still have been rejected, see <see cref="SpreadsheetImporter.RejectedCount"/>.</summary>
     Done,
-    /// <summary>The submit callback threw. <see cref="SpreadsheetImporter.SubmitError"/> holds the message when it was meant for the uploader (<see cref="SpreadsheetUserMessageException"/>); any other exception goes to <see cref="SpreadsheetImporter.Logger"/>. The rows accepted before the failure stay accepted, and <see cref="SpreadsheetImporter.SubmitAsync"/> resumes with the rest.</summary>
+    /// <summary>The submit callback threw. <see cref="SpreadsheetImporter.SubmitError"/> holds the message when it was meant for the uploader (<see cref="SpreadsheetUserMessageException"/>); any other exception goes to <see cref="SpreadsheetImporter.Logger"/>. The rows accepted before the failure stay accepted (unless <see cref="SpreadsheetSchema{TRow}.OnRollbackAsync"/> removed them), and <see cref="SpreadsheetImporter.SubmitAsync"/> resumes with the rest.</summary>
     Error,
-    /// <summary>The submit was cancelled, through <see cref="SpreadsheetImporter.CancelSubmit"/> or the token given to <see cref="SpreadsheetImporter.SubmitAsync"/>. The rows accepted so far stay accepted, and <see cref="SpreadsheetImporter.SubmitAsync"/> resumes with the rest.</summary>
+    /// <summary>The submit was cancelled, through <see cref="SpreadsheetImporter.CancelSubmit"/> or the token given to <see cref="SpreadsheetImporter.SubmitAsync"/>. The rows accepted so far stay accepted (unless <see cref="SpreadsheetSchema{TRow}.OnRollbackAsync"/> removed them), and <see cref="SpreadsheetImporter.SubmitAsync"/> resumes with the rest.</summary>
     Cancelled,
 }
 
@@ -233,6 +233,12 @@ public sealed record SpreadsheetSheet(
     /// kept only the first <see cref="MaxColumns"/>. The readers of <c>.xlsx</c> and <c>.xls</c> files never set it: such a workbook cannot have more columns.
     /// </summary>
     public bool ColumnsLeftOut { get; init; }
+
+    /// <summary><see langword="true"/> when the worksheet was marked hidden or very-hidden in the workbook.</summary>
+    public bool IsHidden { get; init; }
+
+    /// <summary>Workbook-level cell diagnostics (such as Excel error cells or uncached formulas) recorded by the workbook reader when enabled through <see cref="SpreadsheetWorkbookReadOptions"/>.</summary>
+    public IReadOnlyList<SpreadsheetCellDiagnostic>? CellDiagnostics { get; init; }
 }
 
 /// <summary>A parsed file made of one or more sheets. Build one yourself to import a format the library does not parse, then pass it to <see cref="SpreadsheetImporter.LoadWorkbook"/>.</summary>
@@ -507,9 +513,11 @@ public abstract partial class SpreadsheetImporter
     {
         get
         {
-            foreach (var row in ImportableRows)
+            if (ImportableCount == 0) return false;
+            if (_accepted.Count == 0) return true;
+            foreach (var row in _rowArr)
             {
-                if (!_accepted.Contains(row.Index)) return true;
+                if (row.Importable && !_accepted.Contains(row.Index)) return true;
             }
             return false;
         }
@@ -552,7 +560,7 @@ public abstract partial class SpreadsheetImporter
     // Submit state
     /// <summary>The state of the current or last submit.</summary>
     public SpreadsheetSubmitStatus SubmitStatus { get; private set; } = SpreadsheetSubmitStatus.Idle;
-    /// <summary>How many rows of the current or last submit have been sent so far.</summary>
+    /// <summary>How many rows of the current or last submit have been sent so far. Zero after a rollback.</summary>
     public int SubmitDone { get; private set; }
     /// <summary>How many rows the current or last submit sends.</summary>
     public int SubmitTotal { get; private set; }
@@ -562,6 +570,8 @@ public abstract partial class SpreadsheetImporter
     public int RejectedCount => _serverRejections.Count;
     /// <summary>The message of a <see cref="SpreadsheetUserMessageException"/> thrown by the submit callback, shown as it is, or <see langword="null"/>. It is <see langword="null"/> too after any other exception (the component then shows a generic text, and the exception is logged through <see cref="Logger"/>), so check <see cref="SubmitStatus"/> for the failure.</summary>
     public string? SubmitError { get; private set; }
+    /// <summary>What the last submit did, batch by batch: what <see cref="SubmitAsync"/> returned, for code that did not call it (the component does). <see langword="null"/> before the first submit, while one is running, and after a new file or <see cref="ResetSubmit"/>.</summary>
+    public SpreadsheetSubmitReport? LastSubmitReport { get; private set; }
 
     // Wizard steps state
     /// <summary>The key of the wizard step in progress: <c>file</c>, <c>columns</c>, <c>values</c>, <c>review</c> or <c>submit</c>.</summary>
@@ -630,10 +640,11 @@ public abstract partial class SpreadsheetImporter
         }
         buffer.Position = 0;
 
+        var readOptions = Schema.EffectiveWorkbookReadOptions;
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, 8));
         if (CompoundFile.HasSignature(head))
         {
-            LoadWorkbook(SpreadsheetXlsReader.Read(buffer, fileName, Schema.NumberPrecision));
+            LoadWorkbook(SpreadsheetXlsReader.Read(buffer, fileName, readOptions));
             return;
         }
         if (extension == ".xls")
@@ -642,7 +653,7 @@ public abstract partial class SpreadsheetImporter
             // like a .csv file, while an HTML or XML export (a web page table, the Excel 2003 XML format) is refused, since its rows are markup.
             if (head.Length >= 4 && head[0] == 'P' && head[1] == 'K' && head[2] == 3 && head[3] == 4)
             {
-                LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, Schema.NumberPrecision));
+                LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, readOptions));
                 return;
             }
             var exported = Decode(Content(buffer));
@@ -659,7 +670,7 @@ public abstract partial class SpreadsheetImporter
         }
         if (extension == ".xlsx")
         {
-            LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, Schema.NumberPrecision));
+            LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, readOptions));
             return;
         }
         LoadText(Decode(Content(buffer)), fileName);
@@ -879,7 +890,7 @@ public abstract partial class SpreadsheetImporter
         if (RowLocked(rowIndex)) return;
         _edits[(rowIndex, fieldKey)] = text.Trim();
         _serverRejections.Remove(rowIndex);
-        ReparseRows([rowIndex], alwaysRebuildQuestions: false);
+        ReparseColumn([rowIndex], fieldKey, alwaysRebuildQuestions: false);
         Changed?.Invoke();
     }
 
@@ -890,7 +901,7 @@ public abstract partial class SpreadsheetImporter
     {
         if (RowLocked(rowIndex)) return;
         _edits.Remove((rowIndex, fieldKey));
-        ReparseRows([rowIndex], alwaysRebuildQuestions: false);
+        ReparseColumn([rowIndex], fieldKey, alwaysRebuildQuestions: false);
         Changed?.Invoke();
     }
 
@@ -922,7 +933,7 @@ public abstract partial class SpreadsheetImporter
             changed.Add(rowIndex);
         }
         if (changed.Count == 0) return 0;
-        ReparseRows(changed, alwaysRebuildQuestions: false);
+        ReparseColumn(changed, fieldKey, alwaysRebuildQuestions: false);
         Changed?.Invoke();
         return changed.Count;
     }
@@ -950,7 +961,7 @@ public abstract partial class SpreadsheetImporter
         if (!Enum.IsDefined(match)) throw new ArgumentException($"{match} is not a SpreadsheetReplaceMatch.", nameof(match));
         if (match == SpreadsheetReplaceMatch.Part && find.Length == 0) throw new ArgumentException("The text to find inside the cells is empty.", nameof(find));
         if (!Fields.Any(f => string.Equals(f.Column.Key, fieldKey, StringComparison.Ordinal))) throw new ArgumentException($"No column has the key '{fieldKey}'.", nameof(fieldKey));
-        return Changes(AllRows, find.Trim());
+        return Changes(_rowArr, find.Trim());
 
         IEnumerable<(int, string)> Changes(IReadOnlyList<SpreadsheetRow> rows, string wanted)
         {
@@ -1058,20 +1069,51 @@ public abstract partial class SpreadsheetImporter
         private set => _reviewPage = Math.Max(0, value);
     }
 
-    /// <summary>The number of pages of <see cref="VisibleReviewRows"/> at <see cref="ReviewPageSize"/>. At least 1, so an empty table still has a first page.</summary>
-    public int ReviewPageCount => Math.Max(1, (VisibleReviewRows.Count + ReviewPageSize - 1) / ReviewPageSize);
+    private bool HasSecondaryReviewFilters =>
+        (ReviewTab != SpreadsheetReviewTab.Discarded && ReviewLevel != SpreadsheetReviewLevel.All)
+        || !string.IsNullOrEmpty(ReviewIssueFilter)
+        || !string.IsNullOrWhiteSpace(ReviewSearch);
 
-    /// <summary>The rows of the current page of <see cref="VisibleReviewRows"/>. A table renders this list, so a file of tens of thousands of rows renders one page of rows only.</summary>
+    /// <summary>The number of rows matching the current review filters, computed in O(1) when no secondary filter is active.</summary>
+    public int VisibleReviewRowCount => HasSecondaryReviewFilters
+        ? VisibleReviewRows.Count
+        : ReviewTab switch
+        {
+            SpreadsheetReviewTab.Importable => ImportableCount,
+            SpreadsheetReviewTab.Invalid => InvalidCount,
+            SpreadsheetReviewTab.Discarded => DiscardedCount,
+            _ => _rowArr.Length,
+        };
+
+    /// <summary>The number of pages of <see cref="VisibleReviewRows"/> at <see cref="ReviewPageSize"/>. At least 1, so an empty table still has a first page.</summary>
+    public int ReviewPageCount => Math.Max(1, (VisibleReviewRowCount + ReviewPageSize - 1) / ReviewPageSize);
+
+    /// <summary>The rows of the current page of <see cref="VisibleReviewRows"/>. A table renders this list, so a file of tens of thousands of rows renders one page of rows only. The list is the same instance until a row, a filter or the page changes.</summary>
     public IReadOnlyList<SpreadsheetRow> ReviewPageRows
     {
         get
         {
-            var visible = VisibleReviewRows;
-            var start = ReviewPage * ReviewPageSize;
-            if (start >= visible.Count) return [];
-            var length = Math.Min(ReviewPageSize, visible.Count - start);
-            return visible is SpreadsheetRow[] array ? new ArraySegment<SpreadsheetRow>(array, start, length) : visible.Skip(start).Take(length).ToArray();
+            var page = ReviewPage;
+            if (_pageCache.List is null || _pageCache.Rows != _rowsVersion || _pageCache.View != _viewVersion || _pageCache.Page != page || _pageCache.Size != ReviewPageSize)
+            {
+                _pageCache = (_rowsVersion, _viewVersion, page, ReviewPageSize, BuildReviewPage(page * ReviewPageSize));
+            }
+            return _pageCache.List;
         }
+    }
+
+    private IReadOnlyList<SpreadsheetRow> BuildReviewPage(int start)
+    {
+        // Without a filter the page is copied from the rows themselves: asking for the list of all rows would make the next edit copy it.
+        if (ReviewTab == SpreadsheetReviewTab.All && !HasSecondaryReviewFilters)
+        {
+            return start >= _rowArr.Length ? [] : _rowArr.AsSpan(start, Math.Min(ReviewPageSize, _rowArr.Length - start)).ToArray();
+        }
+
+        var visible = VisibleReviewRows;
+        if (start >= visible.Count) return [];
+        var length = Math.Min(ReviewPageSize, visible.Count - start);
+        return visible is SpreadsheetRow[] array ? new ArraySegment<SpreadsheetRow>(array, start, length) : visible.Skip(start).Take(length).ToArray();
     }
 
     /// <summary>Shows another page of the review rows. The number is clamped to the pages that exist.</summary>
@@ -1150,6 +1192,19 @@ public abstract partial class SpreadsheetImporter
                 return _visibleCache.List;
             }
 
+            if (!HasSecondaryReviewFilters)
+            {
+                var fastList = ReviewTab switch
+                {
+                    SpreadsheetReviewTab.Importable => ImportableRows,
+                    SpreadsheetReviewTab.Invalid => InvalidRows,
+                    SpreadsheetReviewTab.Discarded => DiscardedRows,
+                    _ => SnapshotAllRows(),
+                };
+                _visibleCache = (_rowsVersion, _viewVersion, fastList);
+                return fastList;
+            }
+
             IEnumerable<SpreadsheetRow> query = ReviewTab switch
             {
                 SpreadsheetReviewTab.Importable => ImportableRows,
@@ -1203,7 +1258,7 @@ public abstract partial class SpreadsheetImporter
             ("file", "File", "The Excel or CSV file", false, () => true, () => FileLoaded, () => FileLoaded ? 0 : 1),
             ("columns", "Columns", "File columns → fields", true, () => MissingFields.Count > 0, () => MissingFields.Count == 0, () => MissingFields.Count),
             ("values", "Values", "Unknown values", true, () => _questions.Count > 0, () => OpenQuestions.Count == 0, () => OpenQuestions.Count),
-            ("review", "Review", "Valid rows and issues", false, () => true, () => ImportableRows.Count > 0, () => ImportableRows.Count == 0 ? 1 : 0),
+            ("review", "Review", "Valid rows and issues", false, () => true, () => ImportableCount > 0, () => ImportableCount == 0 ? 1 : 0),
             ("submit", "Import", "Summary and import", false, () => true, () => SubmitStatus == SpreadsheetSubmitStatus.Done, () => 0),
         };
 
@@ -1454,7 +1509,7 @@ public abstract partial class SpreadsheetImporter
             Recompute();
             return;
         }
-        ReparseRows(question.RowIndexes.ToList(), alwaysRebuildQuestions: true);
+        ReparseColumn(question.RowIndexes.ToList(), question.FieldKey, alwaysRebuildQuestions: true);
     }
 
     private static SpreadsheetValueAnswer? PolicyToAnswer(SpreadsheetUnknownValuePolicy policy) => policy switch

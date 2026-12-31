@@ -10,7 +10,7 @@ namespace Klyroo.Spreadsheet.Tests;
 // The exceptions of the host's parser, submit and checks are never shown to the uploader. A parser that returns Fail, and an exception made for the user,
 // keep their own text.
 [PinCulture]
-public sealed class HostExceptionDisplayTests : BunitContext
+public sealed class HostExceptionDisplayTests : SpreadsheetComponentTests
 {
     private sealed class Capture : ILogger
     {

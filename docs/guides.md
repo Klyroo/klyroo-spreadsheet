@@ -348,9 +348,61 @@ Console.WriteLine(importer.ImportedCount);       // 6
 
 `OnSubmitAsync` is the cancellable form of `OnSubmit`: it also receives a `CancellationToken`, which `importer.CancelSubmit()` cancels (the Cancel button of the component calls it while a submit runs), as does the token you pass to `SubmitAsync(cancellationToken)`. A cancelled submit ends in `SpreadsheetSubmitStatus.Cancelled` without an error, keeps the accepted rows, and `SubmitAsync` resumes it. The batch in flight when you cancel counts as not accepted, since the importer cannot know whether your server finished it, so make the call safe to repeat (an upsert, or an idempotency key built from the row). When both callbacks are set, `OnSubmitAsync` is used. `ResetSubmit()` forgets what was accepted so the next submit sends every row again, and loading a file or choosing another sheet or header row does it for you.
 
-An exception your callback throws is caught, logged, and ends the submit with the status `Error`; the uploader sees a generic text unless you threw a `SpreadsheetUserMessageException`, whose message is shown as it is. To refuse rows with a message, return `SpreadsheetRejectedRow` items instead. Batches already accepted are not undone.
+An exception your callback throws is caught, logged, and ends the submit with the status `Error`; the uploader sees a generic text unless you threw a `SpreadsheetUserMessageException`, whose message is shown as it is. To refuse rows with a message, return `SpreadsheetRejectedRow` items instead. Batches already accepted are not undone, unless you ask for it: see below.
 
 Accepted rows are final. They show as Imported in the component, and `EditCell`, `RevertCell`, `DiscardRows` and `RestoreRows` ignore them (`IsRowAccepted(index)` tells). While a submit runs, rows cannot be edited either, so a batch in flight is never recorded as accepted with data that changed. Once any row is accepted, and while a submit runs, `MappingLocked` is `true` and the column mapping, the answers to value questions, the sheet and the header row cannot change; `ResetSubmit()` unlocks them. `CanSubmit` is `false` when nothing is pending, so there is no "Import 0 rows", and `RetryRejectedAsync` needs the same conditions (no check running, no open question). A refusal for a row that was not in the batch is ignored.
+
+### Read what was saved, and undo a partial import
+
+`SubmitAsync` and `RetryRejectedAsync` return a `SpreadsheetSubmitReport`: how many rows were sent, saved and refused, and a `SpreadsheetBatchResult` per batch with the indexes of its rows and its `SpreadsheetBatchOutcome`. The component calls them for you, so read the same report from `importer.LastSubmitReport`.
+
+When half an import is worse than none, set `OnRollbackAsync`. If a batch throws or the submit is cancelled, it receives the rows that the earlier batches of this submit saved, before the submit ends:
+
+```csharp
+var stored = new HashSet<string>();
+var schema = SpreadsheetSchema.For<NameRow>(s =>
+{
+    s.BatchSize = 2;
+    s.Column(r => r.Name, c => c.Required());
+    s.OnSubmitAsync = async (rows, cancellationToken) =>
+    {
+        await Task.Delay(1, cancellationToken); // save the batch here, in one transaction
+        if (rows.Any(r => r.Value.Name == "E")) throw new HttpRequestException("API unavailable");
+        foreach (var row in rows) stored.Add(row.Value.Name!);
+        return null;
+    };
+    s.OnRollbackAsync = async (rows, cancellationToken) =>
+    {
+        await Task.Delay(1, cancellationToken); // delete these rows here
+        foreach (var row in rows) stored.Remove(row.Value.Name!);
+    };
+});
+
+var importer = new SpreadsheetImporter<NameRow>(schema);
+importer.LoadText("Name\nA\nB\nC\nD\nE\nF", "names.csv");
+
+var report = await importer.SubmitAsync();       // the third batch throws, so the first two are removed
+Console.WriteLine($"{report.Status}: {report.SentCount} sent, {report.SavedCount} saved"); // Error: 6 sent, 0 saved
+foreach (var batch in report.Batches)
+{
+    Console.WriteLine($"{batch.Number}: {batch.Outcome}");   // 1: RolledBack, 2: RolledBack, 3: Failed
+}
+Console.WriteLine(report.Rollback);              // Done
+Console.WriteLine(stored.Count);                 // 0
+```
+
+`report.Rollback` is a `SpreadsheetRollbackStatus`, and each value has one meaning:
+
+| Rollback | What it means | The rows |
+| :--- | :--- | :--- |
+| `None` | Nothing to remove, or no callback. | Those saved stay accepted. |
+| `Done` | The callback finished. | They are pending again: the next submit sends every row. |
+| `Failed` | The callback threw. The exception goes to `importer.Logger`. | They stay accepted, because some may still be stored, so a resume never saves a row twice. |
+| `Cancelled` | The callback was cancelled. | They stay accepted, as for `Failed`. |
+
+After `Failed` or `Cancelled`, `await importer.RollbackAsync()` tries again. After an import that went well, the same method undoes it. The wizard shows a line about the rollback under the error.
+
+Three things to know. The batch that failed is not given to the callback, so save each batch in one transaction. `CancelSubmit()` never cancels a rollback (a second click on Cancel must not leave half an import), but the token given to `SubmitAsync` does, so give the callback a time limit of its own. And the options created by `OnCreateOption` are not removed.
 
 ## Check rows and records against your server
 
@@ -489,6 +541,21 @@ foreach (var issue in importer.InvalidRows.SelectMany(r => r.Issues))
 }
 ```
 
+The messages of the issues are in `Klyroo.Spreadsheet.Core`, so an API or a console app that has no wizard shows them in the language of its user too. `SpreadsheetIssueLocales.Resolve(culture)` gives the `SpreadsheetIssueTexts` of a culture (the current UI culture without an argument), and its `Resolve` the message of an issue:
+
+```csharp
+using System.Globalization;
+
+var texts = SpreadsheetIssueLocales.Resolve(CultureInfo.GetCultureInfo("fr-CA"));
+foreach (var issue in importer.InvalidRows.SelectMany(r => r.Issues))
+{
+    Console.WriteLine(texts.Resolve(issue));
+}
+File.WriteAllText("a-corriger.csv", importer.ExportInvalidRowsCsv(texts.Resolve, "Problèmes"));
+```
+
+The `Issues` of a `SpreadsheetTexts` is that set. Change one message with the `Issue...` properties as above, or all of them with `Issues`.
+
 The invalid rows download is written in the locale too (`ExportInvalidRowsCsv` takes the function that turns an issue into text and the heading of the last column). The text you give to the component is never translated: `Title` (the heading defaults to the word Import of the locale), column labels and descriptions, and your own rule messages. The `InvalidDataException` messages of the file readers are English.
 
 **Announcements.** The component has a visually hidden live region (`aria-live="polite"`) that says the counts of the review as they change ("To import: 118. With errors: 2. Left out: 0.") and the progress and the end of the import ("Importing: 40 of 120 rows", "120 rows imported"), in the locale of the user. Progress is announced at most every 3 seconds, not per batch, and the end at once; before the number of rows to send is known it says only "Importing…". The notices that appear on their own (saved mapping applied, row limit, state of the checks) are `role="status"` regions too.
@@ -517,6 +584,27 @@ var schema = SpreadsheetSchema.For<PriceRow>(s =>
 ```
 
 `Excel` rounds the numbers that are not whole to 15 significant digits, the precision Excel shows and calculates with. Whole numbers keep every digit (a 16-digit identifier is not rounded), and dates, text and delimited files are not changed. The default, `Exact`, keeps every digit, so a value that needs 16 or 17 digits is not altered behind your back. Headless readers take the same choice: `SpreadsheetXlsxReader.Read(stream, name, SpreadsheetNumberPrecision.Excel)` and `SpreadsheetXlsReader.Read(...)`.
+
+By default an error cell (`#DIV/0!`) is read as its text and a formula that Excel saved without a value as an empty cell. Set `WorkbookReadOptions` of the schema to show them to the user, and to leave out what the workbook hides:
+
+```csharp
+var schema = SpreadsheetSchema.For<PriceRow>(s =>
+{
+    s.WorkbookReadOptions = new SpreadsheetWorkbookReadOptions
+    {
+        ExcelErrorPolicy = SpreadsheetExcelErrorPolicy.TreatAsIssue,
+        UncachedFormulaPolicy = SpreadsheetUncachedFormulaPolicy.Warn,
+        SkipHiddenSheets = true,
+        SkipHiddenRows = true,
+        ExpandMergedCells = true,
+    };
+    s.Column(r => r.Price);
+});
+```
+
+An error then blocks its row with the issue `cell.excel-error`, even in a text column, and a formula without a value gives `cell.formula-uncached`. A file written by a library rather than by Excel often has such formulas (openpyxl saves them with an empty value, which counts as none): `SpreadsheetUncachedFormulaPolicy.Error` refuses them. The user fixes either by editing the cell. `ExpandMergedCells` copies the value of a merged range, and its error, to each of its cells; the merged ranges of a workbook may span 2,000,000 cells together, and a file with more is refused.
+
+A workbook saved as Strict Open XML stores its dates as text. A date in the ISO form is read like any other date and a time alone as `HH:mm`; a date with an offset other than UTC, or one that is not ISO, keeps its text for the `DateFormats` or the `Parser` of the column. When you call a reader yourself, the same findings are in `CellDiagnostics` of the sheet, a `SpreadsheetCellDiagnostic` per cell with its row, its column and its `SpreadsheetCellDiagnosticKind`.
 
 For another format, build a `SpreadsheetWorkbook` yourself, with a `SpreadsheetSheet` per sheet, and call `LoadWorkbook`. `RowNumbers` holds the row number of each entry of `Rows` in the original sheet, which is what the review shows to users and what `ForcedHeaderRow` refers to.
 
@@ -582,11 +670,7 @@ Headless, set `importer.DefaultMaxRows` for the same effect, and read `Effective
 
 Goal: let users move through the review table and fix cells the way they do in a spreadsheet, without a Tab stop per cell.
 
-By default every check box and cell of the review table is a stop of the Tab key: a page of 50 rows and four columns is 300 stops. Set `KeyboardNavigation` to `Grid` and the table becomes an ARIA grid with one cell in the Tab order (a roving tabindex), like `KeyboardNavigation="Grid"` on the table of Klyroo.Table:
-
-```razor
-<KlySpreadsheetImport Importer="_importer" KeyboardNavigation="SpreadsheetKeyboardNavigation.Grid" />
-```
+The review table of `KlySpreadsheetImport` does this by default. It is an ARIA grid with one cell in the Tab order (a roving tabindex), like `KeyboardNavigation="Grid"` on the table of Klyroo.Table. There is nothing to set up:
 
 | Key | In the grid |
 | :--- | :--- |
@@ -600,11 +684,17 @@ By default every check box and cell of the review table is a stop of the Tab key
 | Tab in the editor | Commit and move right (Shift+Tab: left). |
 | Escape in the editor | Cancel and stay on the cell. |
 
-The focus goes to the control of a cell (its check box, the button of its row number or of its value), or to the cell itself when it has none or the row is left out. It stays on the grid when a render takes it away: after a commit that moves the row out of the current filter (a row fixed under "With errors"), the focus stays at its place, on the row that took it; after a row is left out, it goes to the nearest cell. The keys are handled in the browser, with no round trip per key, and the characters typed before the editor appears (a round trip on Blazor Server) are kept. Controls outside the table (filters, pager, selection bar) keep their own keys. The table is named by `SpreadsheetTexts.ReviewGrid` and described by `ReviewGridKeys`, which screen readers read when the focus enters it, and its rows carry `aria-rowindex` across pages ("row 52 of 300").
+The focus goes to the control of a cell (its check box, the button of its row number or of its value), or to the cell itself when it has none or the row is left out. It stays on the grid when a render takes it away: after a commit that moves the row out of the current filter (a row fixed under "With errors"), the focus stays at its place, on the row that took it; after a row is left out, it goes to the nearest cell. The keys are handled in the browser, with no round trip per key, and the characters typed before the editor appears (a round trip on Blazor Server) are kept. Controls outside the table (filters, pager, selection bar) keep their own keys. The table is named by `SpreadsheetTexts.ReviewGrid` and described by `ReviewGridKeys`, which screen readers read when the focus enters it, and its rows carry `aria-rowindex` across pages ("row 52 of 300"). A cell that cannot be edited (the status, a column whose `Editable` is `false`, a row left out or already imported) has `aria-readonly`.
 
 The keys of a composition belong to the input method. In the editor, the Enter that confirms a conversion of an input method editor (Chinese, Japanese, Korean) and the Escape that cancels it neither commit nor cancel the cell: the next Enter commits. This holds without the grid mode too, except in Safari, which reports that Enter as a plain one to .NET; the grid mode tells it apart in the browser. A dead key (`^` then `e` on a French keyboard) types nothing by itself, and the letter it makes (`ê`) starts editing like any character. On a cell, a key the input method takes neither moves nor starts editing, because a cell is not a text field the input method can write into: press Enter or F2 first, then type.
 
-The mode is off by default, so the Tab order of existing apps does not change, and it is interactive only: a static or prerendered table stays a plain table.
+The keys come from a small JavaScript module that the component loads when it first renders. The table becomes a grid once the module runs. Until then, in a static render, or when the module cannot load, it is a plain table with every cell in the Tab order.
+
+To go back to the plain table, where every check box and cell is a stop of the Tab key (300 stops for a page of 50 rows and four columns), set `KeyboardNavigation` to `None`. The component then loads no module for the keys:
+
+```razor
+<KlySpreadsheetImport Importer="_importer" KeyboardNavigation="SpreadsheetKeyboardNavigation.None" />
+```
 
 ## Replace a value in a whole column
 
@@ -626,13 +716,13 @@ var count = importer.CountReplaceInColumn("Age", "n/a", "");   // 0: the button 
 
 The changed rows are checked again at once and raise one `Changed` event, so a column fixed this way can turn a page of invalid rows importable, and a replaced unknown choice answers its value question. Each changed cell is an edit: `SpreadsheetCellView.Edited` is `true` and `RevertCell` brings back the text of the file, cell by cell. The text matched is the one the editor shows (an earlier edit, else the file text), not the label of an option. Rows left out change too, so a row brought back reads like the others; rows the server accepted, and every row while a submit runs, do not. Like `EditCell`, the method does not check `Editable`: offer it on the columns your UI lets users edit.
 
-In the Blazor wizard, set `FindAndReplace` to give users the same thing without code:
+The wizard gives users the same thing without code, as long as they may edit a column. Its review toolbar has a Find and replace button (`data-slot="spreadsheet-replace-toggle"`, with `aria-expanded`) that shows a panel (`spreadsheet-replace`, a group named by its heading) under the toolbar: the column, among those whose `Editable` is `true`, the text to find, the text to put instead, and Match the whole cell, checked by default (unchecked, every occurrence inside the cell is replaced). The panel counts the cells that would change as the user types (`CountReplaceInColumn`), and Replace all, or Enter in a text box, applies it. The live region announces how many cells changed, before the counts of the review, and the panel shows it in place of the count. Escape or Close hides the panel and gives the focus back to the button. Each changed cell is marked as edited, and Undo of the row inspector brings back its file text. The panel is a component of its own, so typing in it does not render the review table. Its texts are `SpreadsheetTexts.FindAndReplace`, `ReplaceTitle`, `ReplaceColumn`, `ReplaceFind`, `ReplaceWith`, `ReplaceWholeCell`, `ReplaceMatches`, `ReplaceAll`, `CellsReplaced`, `ReplaceHint` and `CloseReplace`. Set `FindAndReplace` to `false` to leave the button out:
 
 ```razor
-<KlySpreadsheetImport Importer="_importer" FindAndReplace="true" />
+<KlySpreadsheetImport Importer="_importer" FindAndReplace="false" />
 ```
 
-The review toolbar then has a Find and replace button (`data-slot="spreadsheet-replace-toggle"`, with `aria-expanded`) that shows a panel (`spreadsheet-replace`, a group named by its heading) under the toolbar: the column, among those whose `Editable` is `true`, the text to find, the text to put instead, and Match the whole cell, checked by default (unchecked, every occurrence inside the cell is replaced). The panel counts the cells that would change as the user types (`CountReplaceInColumn`), and Replace all, or Enter in a text box, applies it. The live region announces how many cells changed, before the counts of the review, and the panel shows it in place of the count. Escape or Close hides the panel and gives the focus back to the button. Each changed cell is marked as edited, and Undo of the row inspector brings back its file text. The panel is a component of its own, so typing in it does not render the review table. Its texts are `SpreadsheetTexts.FindAndReplace`, `ReplaceTitle`, `ReplaceColumn`, `ReplaceFind`, `ReplaceWith`, `ReplaceWholeCell`, `ReplaceMatches`, `ReplaceAll`, `CellsReplaced`, `ReplaceHint` and `CloseReplace`. The button is off by default and Blazor-only: the review of Klyroo.Spreadsheet.Maui has no column menu to host it, so call `ReplaceInColumn` from your own control there (and in Blazor, from a control of your own beside `KlySpreadsheetImport`, which draws the change since it listens to `Changed`).
+The wizard of Klyroo.Spreadsheet.Maui has the same button, panel and `FindAndReplace` property. Its button is in the filters of the review, and the return key of the keyboard goes to the next box instead of replacing. In both, a control of your own can call `ReplaceInColumn`: the wizard draws the change, since it listens to `Changed`.
 
 ## Export a template and the invalid rows
 
@@ -643,7 +733,7 @@ File.WriteAllText("template.csv", importer.ExportTemplateCsv());
 File.WriteAllText("rejected.csv", importer.ExportInvalidRowsCsv());
 ```
 
-The wizard offers both. The file step has a Download a template button, and the review step has a Download the invalid rows button as long as some row is invalid. In a browser they save the file through a small JavaScript module (`downloadText`, imported the first time you click), named `{schema key}-template.csv` and `{schema key}-invalid-rows.csv`. Set `OnDownload` to take the file yourself, which is what a .NET MAUI Blazor Hybrid app should do, or to store it elsewhere. The component then makes no JavaScript call:
+The wizard offers both. The file step has a Download a template button, and the review step has a Download the invalid rows button as long as some row is invalid. In a browser they save the file through a small JavaScript module (`downloadText`, imported the first time you click), named `{schema key}-template.csv` and `{schema key}-invalid-rows.csv`. Set `OnDownload` to take the file yourself, which is what a .NET MAUI Blazor Hybrid app should do, or to store it elsewhere. The component then makes no JavaScript call for them:
 
 ```razor
 <KlySpreadsheetImport Importer="_importer" OnDownload="SaveAsync" />
@@ -689,8 +779,8 @@ Goal: draw the import yourself, for example inside a page that already has its o
 }
 
 <button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.All)">All</button>
-<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Invalid)">To fix (@Importer.InvalidRows.Count)</button>
-<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Discarded)">Left out (@Importer.DiscardedRows.Count)</button>
+<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Invalid)">To fix (@Importer.InvalidCount)</button>
+<button type="button" @onclick="() => Importer.SetReviewTab(SpreadsheetReviewTab.Discarded)">Left out (@Importer.DiscardedCount)</button>
 
 <table>
     @foreach (SpreadsheetRow row in Importer.ReviewPageRows)
@@ -743,6 +833,7 @@ Goal: draw the import yourself, for example inside a page that already has its o
 
 - **Columns**: a `SpreadsheetFieldState` says how a column of the schema relates to the file. A `SpreadsheetColumnSuggestion` comes only with a missing column, and is applied only when you call `AssignColumn`. `IgnoreColumn` declares that the file does not have a column. `field.Column` is the `SpreadsheetColumnSchema` you declared, with its label, description, group and options (a `SpreadsheetColumn<TRow, TValue>` when you need its typed default).
 - **Rows**: `SetReviewTab`, `SetReviewLevel` (`SpreadsheetReviewLevel.Blocking` or `Warnings`) and the search filter `ReviewPageRows`, which holds one page, so a long file stays quick to draw.
+- **Counts**: `InvalidCount`, `ImportableCount`, `DiscardedCount` and `EditedCount` cost nothing to read, whatever the size of the file, and `PendingCount` is how many rows the next submit sends. `IssueSummary` has a `SpreadsheetIssueSummary` per kind of issue, the most frequent first, with its `RowCount`; pass its `FilterKey` to `SetReviewIssueFilter` to show those rows.
 - **Server checks**: while `ValidationStatus` is `SpreadsheetValidationStatus.Running`, show that the rows are being checked and offer `CancelValidation()`. On `Error`, `ValidationError` holds the message when there is one for the user.
 - **Messages**: `Issue.Message` is English. Call `ResolveIssue` of a `SpreadsheetTexts` for the language of the user, see [Translate the wizard and its messages](#translate-the-wizard-and-its-messages).
 
@@ -750,7 +841,7 @@ Goal: draw the import yourself, for example inside a page that already has its o
 
 Goal: test your schema and your page without a browser.
 
-The engine is plain C#, so test it with xUnit alone. The component is tested with [bUnit](https://bunit.dev): register the services, render the component with your importer, load text, and click the buttons the component exposes through `data-slot` attributes. The tests below compile with `xunit.v3` and `bunit`:
+The engine is plain C#, so test it with xUnit alone. The component is tested with [bUnit](https://bunit.dev): register the services, render the component with your importer, load text, and click the buttons the component exposes through `data-slot` attributes. The component loads a JavaScript module for the keys of the review grid, so set the JavaScript interop of bUnit to `Loose`, as below (or set `KeyboardNavigation` to `None`). The tests below compile with `xunit.v3` and `bunit`:
 
 ```csharp
 using Bunit;
@@ -807,6 +898,7 @@ public sealed class PriceImportComponentTests : BunitContext
     public PriceImportComponentTests()
     {
         Services.AddKlyrooSpreadsheet();
+        JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
     [Fact]

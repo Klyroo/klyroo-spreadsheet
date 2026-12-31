@@ -12,6 +12,7 @@ internal sealed class SpreadsheetReadBudget
     internal const long MaxTextLength = 32L * 1024 * 1024;
 
     private long _cells;
+    private long _merged;
     private long _text;
 
     // Sets a cell of a row, padding the row up to its column.
@@ -28,6 +29,14 @@ internal sealed class SpreadsheetReadBudget
         }
         AddText(text.Length);
         cells[column] = text;
+    }
+
+    // Counts the cells a merged range is copied over, filled or not: ranges that overlap would otherwise be walked again and again for
+    // a few bytes of file each.
+    internal void AddMerged(long span)
+    {
+        _merged += span;
+        if (_merged > MaxCells) throw new InvalidDataException($"The merged cells of the workbook span more than {MaxCells} cells.");
     }
 
     internal void AddText(int length)

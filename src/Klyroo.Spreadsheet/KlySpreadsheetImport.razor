@@ -112,10 +112,10 @@
                             @T.ValuesToChoose(Importer.OpenQuestions.Count)
                         </span>
                     }
-                    else if (currentStep.Key == "review" && Importer.InvalidRows.Count > 0)
+                    else if (currentStep.Key == "review" && Importer.InvalidCount > 0)
                     {
                         <span class="text-xs text-(--klyroo-warning-text)" data-slot="spreadsheet-nav-hint">
-                            @T.RowsWithErrorsLeftOut(Importer.InvalidRows.Count)
+                            @T.RowsWithErrorsLeftOut(Importer.InvalidCount)
                         </span>
                     }
 
@@ -138,7 +138,7 @@
                             @T.Cancel
                         </button>
                     }
-                    else if (Importer.SubmitStatus != SpreadsheetSubmitStatus.Done && (Importer.PendingRows.Count > 0 || Importer.SubmitStatus != SpreadsheetSubmitStatus.Idle))
+                    else if (Importer.SubmitStatus != SpreadsheetSubmitStatus.Done && (Importer.PendingCount > 0 || Importer.SubmitStatus != SpreadsheetSubmitStatus.Idle))
                     {
                         <button type="button"
                                 disabled="@(!Importer.CanSubmit)"
@@ -149,7 +149,7 @@
                             {
                                 SpreadsheetSubmitStatus.Error => T.TryAgain,
                                 SpreadsheetSubmitStatus.Cancelled => T.ResumeImport,
-                                _ => T.ImportRows(Importer.PendingRows.Count),
+                                _ => T.ImportRows(Importer.PendingCount),
                             })
                         </button>
                     }
@@ -192,37 +192,39 @@
     [Parameter] public int? MaxRows { get; set; } = DefaultMaxRows;
     /// <summary>The value of <see cref="MaxRows"/> when you do not set it: 10,000 rows.</summary>
     public const int DefaultMaxRows = 10_000;
-    /// <summary>Called with the file when the user chooses to download the template or the invalid rows, instead of the browser download. Set it in .NET MAUI Blazor Hybrid, or to save the file your own way: the component then makes no JavaScript call.</summary>
+    /// <summary>Called with the file when the user chooses to download the template or the invalid rows, instead of the browser download. Set it in .NET MAUI Blazor Hybrid, or to save the file your own way: the component then makes no JavaScript call for them.</summary>
     [Parameter] public EventCallback<SpreadsheetDownload> OnDownload { get; set; }
     /// <summary>Called with the current <see cref="SpreadsheetMappingProfile"/> when the user changes the column mapping or answers a value question (and when your code does it through the importer), so the app can store it and give it back through <see cref="SpreadsheetImporter.SavedMapping"/>. It is not called when a file is loaded or when a saved mapping is applied automatically.</summary>
     [Parameter] public EventCallback<SpreadsheetMappingProfile> OnMappingProfileChanged { get; set; }
     /// <summary>
-    /// How the keyboard moves through the review table (<see cref="SpreadsheetKeyboardNavigation.None"/> by default: every check box and cell is a stop of the Tab key).
-    /// <see cref="SpreadsheetKeyboardNavigation.Grid"/> makes it an ARIA grid with one cell in the Tab order (a roving tabindex), edited the way a spreadsheet is: the arrows move
+    /// How the keyboard moves through the review table. The default, <see cref="SpreadsheetKeyboardNavigation.Grid"/>, makes it an ARIA grid with one cell in the Tab order (a roving tabindex), edited the way a spreadsheet is: the arrows move
     /// from cell to cell, Home and End go to the ends of the row and, with Ctrl, of the page, PageUp and PageDown move by a screen of rows and, from the first or last row of the
     /// page, turn the page. Enter or F2 edits the cell, typing a character starts editing with that character (Backspace with an empty value), Enter commits and moves down
     /// (Shift+Enter up), Tab commits and moves right (Shift+Tab left), and Escape cancels; the focus stays on the grid when the page or the rows change. The keys are handled
-    /// in the browser, with no round trip. Interactive only.
+    /// in the browser, with no round trip, by a JavaScript module the component loads when it first renders: the table is a plain table until the module runs, and stays one
+    /// in a static render or when the module cannot load. With <see cref="SpreadsheetKeyboardNavigation.None"/> every check box and cell is a stop of the Tab key, and no
+    /// module is loaded for the keys.
     /// </summary>
-    [Parameter] public SpreadsheetKeyboardNavigation KeyboardNavigation { get; set; }
+    [Parameter] public SpreadsheetKeyboardNavigation KeyboardNavigation { get; set; } = SpreadsheetKeyboardNavigation.Grid;
     /// <summary>
-    /// Adds a Find and replace button to the review (<see langword="false"/> by default). It shows a panel that replaces a value in every cell of a column the user
+    /// Adds a Find and replace button to the review when the user may edit a column (<see langword="true"/> by default). It shows a panel that replaces a value in every cell of a column the user
     /// may edit, with <see cref="SpreadsheetImporter.ReplaceInColumn"/>: the column, the text to find, the text to put instead, and whether it is the whole cell
     /// (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it (Enter in a text box does
     /// too, Escape closes), and the live region announces how many changed. Each changed cell is an edit that Undo of the row inspector reverts. Interactive only.
     /// </summary>
-    [Parameter] public bool FindAndReplace { get; set; }
+    [Parameter] public bool FindAndReplace { get; set; } = true;
     /// <summary>Shows the step bar and the Back, Continue and Import buttons. When <see langword="false"/> only the current step is rendered and your code moves between steps with the importer's step methods.</summary>
     [Parameter] public bool Wizard { get; set; } = true;
 
-    // RendererInfo is read only in the grid mode: a test host that does not set it would throw otherwise.
-    private bool GridKeys => KeyboardNavigation == SpreadsheetKeyboardNavigation.Grid && RendererInfo.IsInteractive;
+    // The table is a grid only once the browser side runs: a grid without its keys (a static render, a module that did not load) would leave no cell in the Tab order.
+    private bool GridKeys => KeyboardNavigation == SpreadsheetKeyboardNavigation.Grid && _gridRuns;
 
     // The cell the arrows land on shows where the focus is, whether the focus is on the cell or on its control.
     private const string GridCellClass = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--klyroo-primary)";
 
     private ElementReference _root;
     private bool _gridStarted;
+    private bool _gridRuns;
     // The id of the description of the grid, unique per component on the page.
     private readonly string _gridKeysId = $"kly-ss-grid-keys-{Guid.NewGuid():N}";
     // The ids of the title and of the name of the pager, which is named by both.
@@ -249,9 +251,10 @@
                         ? $"{T.RowsImported(importer.ImportedCount)}. {T.RowsRefused(importer.RejectedCount)}."
                         : T.RowsImported(importer.ImportedCount);
                 case SpreadsheetSubmitStatus.Cancelled:
-                    return T.ImportCancelled;
+                    return RollbackText is { } removed ? $"{T.ImportCancelled}. {removed}" : T.ImportCancelled;
                 case SpreadsheetSubmitStatus.Error:
-                    return importer.SubmitError is { Length: > 0 } error ? $"{T.ImportFailed}. {error}" : T.ImportFailed;
+                    var failed = importer.SubmitError is { Length: > 0 } error ? $"{T.ImportFailed}. {error}" : T.ImportFailed;
+                    return RollbackText is { } undone ? $"{failed}. {undone}" : failed;
             }
             if (importer.CurrentStepKey != "review")
             {
@@ -260,11 +263,19 @@
                 _replacedAnnouncement = null;
                 return "";
             }
-            var counts = T.LiveReview(importer.ImportableRows.Count, importer.InvalidRows.Count, importer.DiscardedRows.Count);
+            var counts = T.LiveReview(importer.ImportableCount, importer.InvalidCount, importer.DiscardedCount);
             if (_replacedAnnouncement is { } replaced) counts = $"{replaced}. {counts}";
             return importer.HasAsyncChecks && importer.ValidationStatus == SpreadsheetValidationStatus.Running ? $"{T.CheckingRows} {counts}" : counts;
         }
     }
+
+    // What became of the rows saved before the submit stopped, when the schema has a rollback callback.
+    private string? RollbackText => Importer.LastSubmitReport?.Rollback switch
+    {
+        null or SpreadsheetRollbackStatus.None => null,
+        SpreadsheetRollbackStatus.Done => T.ImportRolledBack,
+        _ => T.RollbackFailed,
+    };
 
     // Progress is announced at most every few seconds: a screen reader would otherwise be told about each batch. Before the first
     // batch is known (nothing to send yet, or the checks still run) the message has no count, so it never says "0 of 0".
@@ -433,7 +444,7 @@
                         <div class="flex flex-col">
                             <span class="font-semibold text-(--klyroo-text-highlighted)" data-slot="spreadsheet-file-name">@Importer.FileName</span>
                             <span class="text-xs text-balance text-(--klyroo-text-muted)" data-slot="spreadsheet-file-summary">
-                                @T.FileSummary(Importer.AllRows.Count, Importer.Sheets.Count, Importer.HeaderRowNumber)
+                                @T.FileSummary(Importer.RowCount, Importer.Sheets.Count, Importer.HeaderRowNumber)
                             </span>
                         </div>
                     </div>
@@ -687,15 +698,15 @@
             @* Stats tiles *@
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3" data-slot="spreadsheet-stats">
                 <div class="rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg-muted) p-3" data-slot="spreadsheet-stat-importable">
-                    <span class="text-lg font-bold tabular-nums text-(--klyroo-success-text)">@Importer.ImportableRows.Count</span>
+                    <span class="text-lg font-bold tabular-nums text-(--klyroo-success-text)">@Importer.ImportableCount</span>
                     <span class="ms-1.5 text-xs text-(--klyroo-text-muted)">@T.RowsToImport</span>
                 </div>
                 <div class="rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg-muted) p-3" data-slot="spreadsheet-stat-invalid">
-                    <span class="text-lg font-bold tabular-nums @(Importer.InvalidRows.Count > 0 ? "text-(--klyroo-error-text)" : "text-(--klyroo-text-highlighted)")">@Importer.InvalidRows.Count</span>
+                    <span class="text-lg font-bold tabular-nums @(Importer.InvalidCount > 0 ? "text-(--klyroo-error-text)" : "text-(--klyroo-text-highlighted)")">@Importer.InvalidCount</span>
                     <span class="ms-1.5 text-xs text-(--klyroo-text-muted)">@T.RowsWithErrors</span>
                 </div>
                 <div class="rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg-muted) p-3" data-slot="spreadsheet-stat-discarded">
-                    <span class="text-lg font-bold tabular-nums text-(--klyroo-text-highlighted)">@Importer.DiscardedRows.Count</span>
+                    <span class="text-lg font-bold tabular-nums text-(--klyroo-text-highlighted)">@Importer.DiscardedCount</span>
                     <span class="ms-1.5 text-xs text-(--klyroo-text-muted)">@T.RowsLeftOut</span>
                 </div>
             </div>
@@ -709,10 +720,10 @@
                         var active = Importer.ReviewTab == tab;
                         var label = tab switch
                         {
-                            SpreadsheetReviewTab.Importable => T.TabImportable(Importer.ImportableRows.Count),
-                            SpreadsheetReviewTab.Invalid => T.TabInvalid(Importer.InvalidRows.Count),
-                            SpreadsheetReviewTab.Discarded => T.TabDiscarded(Importer.DiscardedRows.Count),
-                            _ => T.TabAll(Importer.AllRows.Count),
+                            SpreadsheetReviewTab.Importable => T.TabImportable(Importer.ImportableCount),
+                            SpreadsheetReviewTab.Invalid => T.TabInvalid(Importer.InvalidCount),
+                            SpreadsheetReviewTab.Discarded => T.TabDiscarded(Importer.DiscardedCount),
+                            _ => T.TabAll(Importer.RowCount),
                         };
                         <button type="button" aria-pressed="@(active ? "true" : "false")"
                                 class="rounded-(--klyroo-radius) px-2.5 py-1 text-xs font-semibold @(active ? "bg-(--klyroo-bg-muted) text-(--klyroo-text-highlighted)" : "text-(--klyroo-text-muted) hover:text-(--klyroo-text)")"
@@ -774,14 +785,14 @@
                 @RenderReplacePanel()
             }
 
-            @if (Importer.InvalidRows.Count > 0)
+            @if (Importer.InvalidCount > 0)
             {
                 <div class="flex flex-wrap items-center gap-2" data-slot="spreadsheet-invalid-download">
                     <button type="button"
                             class="inline-flex h-8 items-center rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg) px-3 text-xs font-semibold text-(--klyroo-text) hover:bg-(--klyroo-bg-muted)"
                             data-slot="spreadsheet-download-invalid"
                             @onclick="DownloadInvalidRowsAsync">
-                        @T.DownloadInvalidRows(Importer.InvalidRows.Count)
+                        @T.DownloadInvalidRows(Importer.InvalidCount)
                     </button>
                     @RenderDownloadError()
                 </div>
@@ -820,7 +831,7 @@
                            data-kly-grid="@(gridKeys ? "true" : null)"
                            aria-label="@(gridKeys ? T.ReviewGrid : null)"
                            aria-describedby="@(gridKeys ? _gridKeysId : null)"
-                           aria-rowcount="@(gridKeys ? Importer.VisibleReviewRows.Count + 1 : null)"
+                           aria-rowcount="@(gridKeys ? Importer.VisibleReviewRowCount + 1 : null)"
                            data-slot="spreadsheet-grid">
                         <thead class="border-b border-(--klyroo-border) bg-(--klyroo-bg-muted) font-semibold text-(--klyroo-text-muted)">
                             <tr aria-rowindex="@(gridKeys ? 1 : null)">
@@ -865,7 +876,7 @@
                                             #@row.RowNumber
                                         </button>
                                     </td>
-                                    <td class="@GridCellClass px-2.5 py-1.5">
+                                    <td class="@GridCellClass px-2.5 py-1.5" aria-readonly="@(gridKeys ? "true" : null)">
                                         <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold @(isAccepted ? "bg-(--klyroo-bg-muted) text-(--klyroo-text-muted)" : row.Status == SpreadsheetRowStatus.Blocking ? "bg-(--klyroo-error)/15 text-(--klyroo-error-text)" : row.Status == SpreadsheetRowStatus.Warning ? "bg-(--klyroo-warning)/15 text-(--klyroo-warning-text)" : "bg-(--klyroo-success)/15 text-(--klyroo-success-text)")"
                                               data-slot="spreadsheet-row-status">
                                             @(isAccepted ? T.StatusImported : T.StatusText(row.Status))
@@ -875,7 +886,9 @@
                                     {
                                         row.Cells.TryGetValue(f.Column.Key, out var cell);
                                         var isEditing = _editingCell == (row.Index, f.Column.Key);
-                                        <td class="@GridCellClass px-3 py-1.5" data-slot="spreadsheet-cell" data-field="@f.Column.Key" data-edited="@(cell?.Edited == true ? "true" : null)">
+                                        var isLocked = isDiscarded || isAccepted || Importer.SubmitStatus == SpreadsheetSubmitStatus.Running || !f.Column.Editable;
+                                        <td class="@GridCellClass px-3 py-1.5" data-slot="spreadsheet-cell" data-field="@f.Column.Key" data-edited="@(cell?.Edited == true ? "true" : null)"
+                                            aria-readonly="@(gridKeys && isLocked ? "true" : null)">
                                             @if (isEditing)
                                             {
                                                 @RenderCellEditor(row.Index, f.Column.Key, f.Column.EffectiveLabel)
@@ -884,7 +897,7 @@
                                             {
                                                 <button type="button" tabindex="@tabStop"
                                                         @ref="_cellTriggers[(row.Index, f.Column.Key)]"
-                                                        disabled="@(isDiscarded || isAccepted || Importer.SubmitStatus == SpreadsheetSubmitStatus.Running || !f.Column.Editable)"
+                                                        disabled="@isLocked"
                                                         class="flex w-full items-center justify-between gap-1 text-start @(cell?.Issue is not null ? "text-(--klyroo-error-text) font-semibold" : "text-(--klyroo-text)")"
                                                         title="@(cell?.Issue is { } cellIssue ? T.ResolveIssue(cellIssue) : null)"
                                                         data-slot="spreadsheet-cell-trigger"
@@ -907,7 +920,7 @@
                             }
                         </tbody>
                     </table>
-                    @if (Importer.VisibleReviewRows.Count == 0)
+                    @if (Importer.VisibleReviewRowCount == 0)
                     {
                         <p class="m-0 px-3 py-6 text-center text-xs text-(--klyroo-text-muted)" data-slot="spreadsheet-table-empty">@T.NoRows</p>
                     }
@@ -995,7 +1008,7 @@
         @<nav aria-labelledby="@($"{PagerLabelId} {TitleId}")" class="flex flex-wrap items-center justify-between gap-2 border-t border-(--klyroo-border) px-3 py-2 text-xs" data-slot="spreadsheet-pager">
             <span id="@PagerLabelId" hidden>@T.Pagination</span>
             @{
-                var total = Importer.VisibleReviewRows.Count;
+                var total = Importer.VisibleReviewRowCount;
                 var page = Importer.ReviewPage;
                 var pageCount = Importer.ReviewPageCount;
                 var from = total == 0 ? 0 : page * Importer.ReviewPageSize + 1;
@@ -1045,19 +1058,19 @@
                 <dl class="m-0 grid grid-cols-2 gap-3 rounded-(--klyroo-radius) border border-(--klyroo-border) p-4 text-xs sm:grid-cols-4" data-slot="spreadsheet-summary">
                     <div>
                         <dt class="text-(--klyroo-text-muted)">@T.SummaryToImport</dt>
-                        <dd class="m-0 text-base font-bold tabular-nums text-(--klyroo-text-highlighted)">@Importer.ImportableRows.Count</dd>
+                        <dd class="m-0 text-base font-bold tabular-nums text-(--klyroo-text-highlighted)">@Importer.ImportableCount</dd>
                     </div>
                     <div>
                         <dt class="text-(--klyroo-text-muted)">@T.SummaryInvalid</dt>
-                        <dd class="m-0 text-base font-bold tabular-nums text-(--klyroo-error-text)">@Importer.InvalidRows.Count</dd>
+                        <dd class="m-0 text-base font-bold tabular-nums text-(--klyroo-error-text)">@Importer.InvalidCount</dd>
                     </div>
                     <div>
                         <dt class="text-(--klyroo-text-muted)">@T.SummaryLeftOut</dt>
-                        <dd class="m-0 text-base font-bold tabular-nums text-(--klyroo-text-muted)">@Importer.DiscardedRows.Count</dd>
+                        <dd class="m-0 text-base font-bold tabular-nums text-(--klyroo-text-muted)">@Importer.DiscardedCount</dd>
                     </div>
                     <div>
                         <dt class="text-(--klyroo-text-muted)">@T.SummaryEdited</dt>
-                        <dd class="m-0 text-base font-bold tabular-nums text-(--klyroo-text-highlighted)">@Importer.AllRows.Count(r => r.Edited)</dd>
+                        <dd class="m-0 text-base font-bold tabular-nums text-(--klyroo-text-highlighted)">@Importer.EditedCount</dd>
                     </div>
                 </dl>
             }
@@ -1078,7 +1091,14 @@
                     @if (Importer.SubmitStatus is SpreadsheetSubmitStatus.Error or SpreadsheetSubmitStatus.Cancelled)
                     {
                         <p class="m-0 text-xs text-(--klyroo-text-muted)" data-slot="spreadsheet-submit-resume">
-                            @T.AlreadyImported(Importer.ImportedCount)
+                            @if (RollbackText is { } rollback)
+                            {
+                                <span class="block" data-slot="spreadsheet-submit-rollback" data-state="@Importer.LastSubmitReport!.Rollback.ToString().ToLowerInvariant()">@rollback</span>
+                            }
+                            @if (RollbackText is null || Importer.ImportedCount > 0)
+                            {
+                                @T.AlreadyImported(Importer.ImportedCount)
+                            }
                             @if (Importer.SubmitStatus == SpreadsheetSubmitStatus.Error)
                             {
                                 <span class="block font-medium text-(--klyroo-error-text)" role="alert" data-slot="spreadsheet-submit-error">@(Importer.SubmitError ?? T.ImportFailed)</span>
@@ -1251,15 +1271,10 @@
     private List<(string Filter, string Label, int Count)> IssueKinds()
     {
         var labels = Importer.Fields.ToDictionary(f => f.Column.Key, f => f.Column.EffectiveLabel, StringComparer.Ordinal);
-        return Importer.AllRows
-            .SelectMany(r => r.Issues.Select(i => (r.Index, i.Field, i.Code)))
-            .GroupBy(x => (x.Field, x.Code))
-            .Select(g => (
-                Filter: $"{g.Key.Field}|{g.Key.Code}",
-                Label: $"{(g.Key.Field is { } f && labels.TryGetValue(f, out var l) ? l : g.Key.Field ?? "Row")}: {g.Key.Code}",
-                Count: g.Select(x => x.Index).Distinct().Count()))
-            .OrderByDescending(x => x.Count)
-            .ToList();
+        return [.. Importer.IssueSummary.Select(s => (
+            s.FilterKey,
+            $"{(s.Field is { } f && labels.TryGetValue(f, out var l) ? l : s.Field ?? "Row")}: {s.Code}",
+            s.RowCount))];
     }
 
     // The label of the column an issue belongs to, or "Row" for an issue of the whole row.
@@ -1364,10 +1379,11 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_gridStarted && GridKeys)
+        if (!_gridStarted && KeyboardNavigation == SpreadsheetKeyboardNavigation.Grid)
         {
             _gridStarted = true;
             await StartGridNavigationAsync();
+            if (_gridRuns) StateHasChanged();
         }
         if (_focusCellTrigger is { } cell && _editingCell is null)
         {
@@ -1388,10 +1404,11 @@
         {
             await using var module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
             await module.InvokeVoidAsync("gridNavigation", _root);
+            _gridRuns = true;
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
         {
-            // No browser side (a prerender, a circuit that ended): the table stays usable with the mouse and the Tab key of its cells.
+            // No browser side (a module that did not load, a circuit that ended): the table stays a plain one, with every cell in the Tab order.
         }
     }
 

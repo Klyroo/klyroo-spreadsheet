@@ -8,9 +8,8 @@ namespace Klyroo.Spreadsheet.Tests;
 // The separator and the encoding of delimited text can be set instead of detected, and the CSV downloads can use another separator
 // than the comma: Excel in French, German, Spanish or Italian opens a comma-separated file as a single column.
 [PinCulture]
-public sealed class CsvDialectTests : BunitContext
+public sealed class CsvDialectTests : SpreadsheetComponentTests
 {
-    private const string Module = "./_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js";
 
     public CsvDialectTests()
     {
@@ -137,13 +136,12 @@ public sealed class CsvDialectTests : BunitContext
     public void The_downloads_of_the_wizard_use_the_schema_separator()
     {
         var importer = Importer(delimiter: ';');
-        var module = JSInterop.SetupModule(Module);
-        module.SetupVoid("downloadText", _ => true);
+        Module.SetupVoid("downloadText", _ => true);
         var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
 
         cut.Find("[data-slot=spreadsheet-download-template]").Click();
 
-        var call = Assert.Single(module.Invocations["downloadText"]);
+        var call = Assert.Single(Module.Invocations["downloadText"]);
         Assert.Equal("people-template.csv", call.Arguments[0]);
         Assert.Equal(importer.ExportTemplateCsv(';'), call.Arguments[1]);
     }
@@ -152,13 +150,12 @@ public sealed class CsvDialectTests : BunitContext
     public void A_tab_separated_download_is_named_and_typed_as_such()
     {
         var importer = Importer(delimiter: '\t');
-        var module = JSInterop.SetupModule(Module);
-        module.SetupVoid("downloadText", _ => true);
+        Module.SetupVoid("downloadText", _ => true);
         var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
 
         cut.Find("[data-slot=spreadsheet-download-template]").Click();
 
-        var call = Assert.Single(module.Invocations["downloadText"]);
+        var call = Assert.Single(Module.Invocations["downloadText"]);
         Assert.Equal("people-template.tsv", call.Arguments[0]);
         Assert.Equal(importer.ExportTemplateCsv('\t'), call.Arguments[1]);
         Assert.Equal("text/tab-separated-values;charset=utf-8", call.Arguments[2]);

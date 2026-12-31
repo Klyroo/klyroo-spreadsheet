@@ -8,7 +8,7 @@ namespace Klyroo.Spreadsheet.Maui;
 /// <item><description><b>File</b>: the file picker of the device (CSV, TSV, text, <c>.xlsx</c> or <c>.xls</c>), a paste box, the template to download, the columns the schema expects, then the loaded file with its sheet and header row.</description></item>
 /// <item><description><b>Columns</b>: the column mapping, with the suggestions of the engine.</description></item>
 /// <item><description><b>Values</b>: the unknown values, which the user maps, creates, leaves empty or skips.</description></item>
-/// <item><description><b>Review</b>: the validation summary, a preview grid of the rows (tabs, severity, issue and text filters, pages, selection, inline cell edits, a row inspector).</description></item>
+/// <item><description><b>Review</b>: the validation summary, a preview grid of the rows (tabs, severity, issue and text filters, pages, selection, inline cell edits, find and replace in a column, a row inspector).</description></item>
 /// <item><description><b>Import</b>: the summary, the progress, the rows the server refused.</description></item>
 /// </list>
 /// </summary>
@@ -31,11 +31,13 @@ public class KlySpreadsheetImport : Border
     public static readonly BindableProperty PageSizeProperty = BindableProperty.Create(nameof(PageSize), typeof(int), typeof(KlySpreadsheetImport), SpreadsheetImporter.DefaultReviewPageSize, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).ApplySettings());
     /// <summary>Identifies <see cref="MaxRows"/>.</summary>
     public static readonly BindableProperty MaxRowsProperty = BindableProperty.Create(nameof(MaxRows), typeof(int?), typeof(KlySpreadsheetImport), (int?)DefaultMaxRows, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).ApplySettings());
+    /// <summary>Identifies <see cref="FindAndReplace"/>.</summary>
+    public static readonly BindableProperty FindAndReplaceProperty = BindableProperty.Create(nameof(FindAndReplace), typeof(bool), typeof(KlySpreadsheetImport), true, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).Redraw());
     /// <summary>Identifies <see cref="Wizard"/>.</summary>
     public static readonly BindableProperty WizardProperty = BindableProperty.Create(nameof(Wizard), typeof(bool), typeof(KlySpreadsheetImport), true, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).Redraw());
 
     private readonly VerticalStackLayout _root = new() { Spacing = 16 };
-    private readonly Label _title = SheetUi.NewLabel(16, KlyTheme.TextHighlighted, FontAttributes.Bold);
+    private readonly Label _title = SheetUi.NewLabel(16, KlyMauiTheme.TextHighlighted, FontAttributes.Bold);
     private readonly ContentView _filePillHost = new();
     private readonly FlexLayout _stepper = new() { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
     private readonly VerticalStackLayout _header = new() { Spacing = 12 };
@@ -54,10 +56,10 @@ public class KlySpreadsheetImport : Border
     /// <summary>Creates a wizard: set <see cref="Importer"/>.</summary>
     public KlySpreadsheetImport()
     {
-        this.SetThemeColor(BackgroundColorProperty, KlyTheme.Background);
-        this.SetStroke(KlyTheme.Border);
+        this.SetThemeColor(BackgroundColorProperty, KlyMauiTheme.Background);
+        this.SetStroke(KlyMauiTheme.Border);
         StrokeThickness = 1;
-        this.SetRadius(KlyTheme.RadiusOf(0.75));
+        this.SetRadius(KlyMauiTheme.RadiusOf(0.75));
         Padding = new Thickness(16);
         HorizontalOptions = LayoutOptions.Fill;
         SemanticProperties.SetHeadingLevel(_title, SemanticHeadingLevel.Level2);
@@ -94,6 +96,14 @@ public class KlySpreadsheetImport : Border
 
     /// <summary>The most rows an import takes when <see cref="SpreadsheetSchema.MaxRows"/> is not set, 10,000 by default. Rows past the limit are left out and the wizard says how many. <see langword="null"/> removes the limit. A <see cref="SpreadsheetSchema.MaxRows"/> in the schema wins over this value.</summary>
     public int? MaxRows { get => (int?)GetValue(MaxRowsProperty); set => SetValue(MaxRowsProperty, value); }
+
+    /// <summary>
+    /// Adds a Find and replace button to the review when the user may edit a column (<see langword="true"/> by default). It shows a panel that replaces a value in every
+    /// cell of a column the user may edit, with <see cref="SpreadsheetImporter.ReplaceInColumn"/>: the column, the text to find, the text to put instead, and whether it is
+    /// the whole cell (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it, and the screen reader
+    /// is told how many changed. Each changed cell is an edit that Undo of the row inspector reverts.
+    /// </summary>
+    public bool FindAndReplace { get => (bool)GetValue(FindAndReplaceProperty); set => SetValue(FindAndReplaceProperty, value); }
 
     /// <summary>Shows the step bar and the Back, Continue and Import buttons. When <see langword="false"/> only the current step is drawn and your code moves between steps with the step methods of the importer.</summary>
     public bool Wizard { get => (bool)GetValue(WizardProperty); set => SetValue(WizardProperty, value); }
@@ -135,6 +145,9 @@ public class KlySpreadsheetImport : Border
     internal (int RowIndex, string FieldKey)? EditingCell { get; set; }
 
     internal string EditingText { get; set; } = "";
+
+    /// <summary>What a screen reader is told after a replacement, before the counts, until the panel closes, a cell is edited or undone, or the review is left.</summary>
+    internal string? ReplacedAnnouncement { get; set; }
 
     /// <summary>Saves a file instead of the platform, for the tests.</summary>
     internal Func<SpreadsheetDownload, Task>? Saver { get; set; }
@@ -215,7 +228,7 @@ public class KlySpreadsheetImport : Border
 
         _title.Text = Title ?? texts.Import;
         _filePillHost.Content = importer.FileLoaded && !string.IsNullOrEmpty(importer.FileName)
-            ? SheetUi.Pill(importer.FileName, KlyTheme.BackgroundMuted, KlyTheme.TextMuted, 12, FontAttributes.None)
+            ? SheetUi.Pill(importer.FileName, KlyMauiTheme.BackgroundMuted, KlyMauiTheme.TextMuted, 12, FontAttributes.None)
             : null;
         _stepper.IsVisible = Wizard;
         BuildStepper(steps, current);
@@ -269,7 +282,7 @@ public class KlySpreadsheetImport : Border
             KlyThemeColor fill, text;
             if (isCurrent)
             {
-                var primary = KlyTheme.Resolve(KlyColor.Primary);
+                var primary = KlyMauiTheme.Resolve(KlyColor.Primary);
                 (fill, text) = (primary.Fill, primary.Contrast);
             }
             else if (isDone)
@@ -278,7 +291,7 @@ public class KlySpreadsheetImport : Border
             }
             else
             {
-                (fill, text) = (KlyTheme.BackgroundMuted, KlyTheme.TextMuted);
+                (fill, text) = (KlyMauiTheme.BackgroundMuted, KlyMauiTheme.TextMuted);
             }
 
             var parts = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center };
@@ -315,30 +328,30 @@ public class KlySpreadsheetImport : Border
 
         if (current.Key != "submit")
         {
-            var next = SheetUi.Button(texts.Continue, ButtonVariant.Solid, KlyColor.Primary, () => importer.NextStep(), KlySize.Md);
+            var next = SheetUi.Button(texts.Continue, KlyButtonVariant.Solid, KlyColor.Primary, () => importer.NextStep(), KlySize.Md);
             next.IsEnabled = importer.CanNextStep;
             SemanticProperties.SetHint(next, hint?.Text);
             right.Add(next);
         }
         else if (importer.SubmitStatus == SpreadsheetSubmitStatus.Running)
         {
-            right.Add(SheetUi.Button(texts.Cancel, ButtonVariant.Outline, KlyColor.Neutral, importer.CancelSubmit, KlySize.Md));
+            right.Add(SheetUi.Button(texts.Cancel, KlyButtonVariant.Outline, KlyColor.Neutral, importer.CancelSubmit, KlySize.Md));
         }
-        else if (importer.SubmitStatus != SpreadsheetSubmitStatus.Done && (importer.PendingRows.Count > 0 || importer.SubmitStatus != SpreadsheetSubmitStatus.Idle))
+        else if (importer.SubmitStatus != SpreadsheetSubmitStatus.Done && (importer.PendingCount > 0 || importer.SubmitStatus != SpreadsheetSubmitStatus.Idle))
         {
             var label = importer.SubmitStatus switch
             {
                 SpreadsheetSubmitStatus.Error => texts.TryAgain,
                 SpreadsheetSubmitStatus.Cancelled => texts.ResumeImport,
-                _ => texts.ImportRows(importer.PendingRows.Count),
+                _ => texts.ImportRows(importer.PendingCount),
             };
-            var submit = SheetUi.Button(label, ButtonVariant.Solid, KlyColor.Primary, () => _ = importer.SubmitAsync(), KlySize.Md);
+            var submit = SheetUi.Button(label, KlyButtonVariant.Solid, KlyColor.Primary, () => _ = importer.SubmitAsync(), KlySize.Md);
             submit.IsEnabled = importer.CanSubmit;
             right.Add(submit);
         }
         else
         {
-            right.Add(SheetUi.Button(texts.ImportAnotherFile, ButtonVariant.Outline, KlyColor.Neutral, ReplaceFile, KlySize.Md));
+            right.Add(SheetUi.Button(texts.ImportAnotherFile, KlyButtonVariant.Outline, KlyColor.Neutral, ReplaceFile, KlySize.Md));
         }
 
         var row = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) } };
@@ -348,15 +361,15 @@ public class KlySpreadsheetImport : Border
     }
 
     private KlyButton NavBack(SpreadsheetImporter importer, SpreadsheetTexts texts) =>
-        SheetUi.Button(texts.Back, ButtonVariant.Outline, KlyColor.Neutral, () => importer.PreviousStep(), KlySize.Md);
+        SheetUi.Button(texts.Back, KlyButtonVariant.Outline, KlyColor.Neutral, () => importer.PreviousStep(), KlySize.Md);
 
     /// <summary>The hint next to the buttons: what stops the user from going on, in the color that says how serious it is.</summary>
     internal static Label? HintOf(SpreadsheetImporter importer, string stepKey, SpreadsheetTexts texts)
     {
-        if (stepKey == "file" && !importer.FileLoaded) return SheetUi.Text(texts.ChooseFileToContinue, 12, KlyTheme.TextMuted);
+        if (stepKey == "file" && !importer.FileLoaded) return SheetUi.Text(texts.ChooseFileToContinue, 12, KlyMauiTheme.TextMuted);
         if (stepKey == "columns" && importer.MissingFields.Count > 0) return SheetUi.Text(texts.RequiredColumnsMissing(importer.MissingFields.Count), 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.Bold);
         if (stepKey == "values" && importer.OpenQuestions.Count > 0) return SheetUi.Text(texts.ValuesToChoose(importer.OpenQuestions.Count), 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.Bold);
-        if (stepKey == "review" && importer.InvalidRows.Count > 0) return SheetUi.Text(texts.RowsWithErrorsLeftOut(importer.InvalidRows.Count), 12, SheetUi.TextOf(KlyColor.Warning));
+        if (stepKey == "review" && importer.InvalidCount > 0) return SheetUi.Text(texts.RowsWithErrorsLeftOut(importer.InvalidCount), 12, SheetUi.TextOf(KlyColor.Warning));
         return null;
     }
 
@@ -380,12 +393,18 @@ public class KlySpreadsheetImport : Border
                         ? $"{texts.RowsImported(importer.ImportedCount)}. {texts.RowsRefused(importer.RejectedCount)}."
                         : texts.RowsImported(importer.ImportedCount);
                 case SpreadsheetSubmitStatus.Cancelled:
-                    return texts.ImportCancelled;
+                    return ImportSubmitStep.RollbackText(importer, texts) is { } removed ? $"{texts.ImportCancelled}. {removed}" : texts.ImportCancelled;
                 case SpreadsheetSubmitStatus.Error:
-                    return importer.SubmitError is { Length: > 0 } error ? $"{texts.ImportFailed}. {error}" : texts.ImportFailed;
+                    var failed = importer.SubmitError is { Length: > 0 } error ? $"{texts.ImportFailed}. {error}" : texts.ImportFailed;
+                    return ImportSubmitStep.RollbackText(importer, texts) is { } undone ? $"{failed}. {undone}" : failed;
             }
-            if (importer.CurrentStepKey != "review") return "";
-            var counts = texts.LiveReview(importer.ImportableRows.Count, importer.InvalidRows.Count, importer.DiscardedRows.Count);
+            if (importer.CurrentStepKey != "review")
+            {
+                ReplacedAnnouncement = null;
+                return "";
+            }
+            var counts = texts.LiveReview(importer.ImportableCount, importer.InvalidCount, importer.DiscardedCount);
+            if (ReplacedAnnouncement is { } replaced) counts = $"{replaced}. {counts}";
             return importer.HasAsyncChecks && importer.ValidationStatus == SpreadsheetValidationStatus.Running ? $"{texts.CheckingRows} {counts}" : counts;
         }
     }
@@ -399,6 +418,13 @@ public class KlySpreadsheetImport : Border
         if (_announcedAt is { } at && now - at < ProgressAnnouncementInterval) return _progressAnnouncement;
         _announcedAt = now;
         return _progressAnnouncement = texts.LiveImporting(importer.SubmitDone, importer.SubmitTotal);
+    }
+
+    // Forgets what was said last, so that a second replacement with the same result is announced too.
+    internal void AnnounceReplaced(string text)
+    {
+        ReplacedAnnouncement = text;
+        _announced = "";
     }
 
     private void Announce()
@@ -490,6 +516,7 @@ public class KlySpreadsheetImport : Border
 
     internal void StartCellEdit(int rowIndex, string fieldKey, string currentText)
     {
+        ReplacedAnnouncement = null;
         EditingCell = (rowIndex, fieldKey);
         EditingText = currentText;
         Redraw();
@@ -501,6 +528,13 @@ public class KlySpreadsheetImport : Border
         EditingCell = null;
         Importer?.EditCell(rowIndex, fieldKey, EditingText);
         Redraw();
+    }
+
+    // The undo of the row inspector is an edit of the cell: the screen reader is told the counts it changes, not the last replacement again.
+    internal void RevertCell(int rowIndex, string fieldKey)
+    {
+        ReplacedAnnouncement = null;
+        Importer?.RevertCell(rowIndex, fieldKey);
     }
 
     // The limit in megabytes when it is a whole number of them, else in kilobytes (at least 1), so a 500 KB limit does not read "larger than 0 MB".

@@ -7,7 +7,7 @@ namespace Klyroo.Spreadsheet.Tests;
 
 // The editor of a review cell keeps what the user types to itself: a keystroke must not render the review table again
 // (on Blazor Server, a render of a 50-row page for each key). The value reaches the importer on Enter, Tab or blur.
-public sealed class CellEditorTests : BunitContext
+public sealed class CellEditorTests : SpreadsheetComponentTests
 {
     public CellEditorTests()
     {

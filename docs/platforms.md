@@ -1,18 +1,18 @@
 # Platforms
 
-What runs where. Everything below comes from the project files (`IsTrimmable`, `IsAotCompatible`, `SupportedPlatform`) and from reading the code: the repository has no tests on devices or in a browser, and no NativeAOT publish in its CI, so those are called out where it matters.
+What runs where. Everything below comes from the project files (`IsTrimmable`, `IsAotCompatible`, `SupportedPlatform`) and from reading the code: the repository has no tests on devices or in a browser, so those are called out where it matters. Its CI publishes one NativeAOT program, over the engine.
 
 | | `Klyroo.Spreadsheet.Core` | `Klyroo.Spreadsheet` |
 | :--- | :--- | :--- |
 | Target frameworks | `net10.0`, `net11.0` | `net10.0`, `net11.0` (Razor class library) |
 | Package dependencies | none on `net11.0`, `Microsoft.Extensions.Logging.Abstractions` on `net10.0` | `Klyroo.Spreadsheet.Core`, `Klyroo.UI` |
 | `IsTrimmable` | yes | yes |
-| `IsAotCompatible` | yes | not set |
+| `IsAotCompatible` | yes | yes |
 | `SupportedPlatform` | not declared | `browser`, `ios`, `android`, `maccatalyst`, `windows` |
 
 ## Blazor render modes
 
-The engine works in every mode, since it is plain C#. The component `KlySpreadsheetImport` reacts to clicks and input through Blazor events, so what matters is whether the page is interactive. Its only JavaScript is a download helper (`_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js`) that it imports the first time the user downloads the template or the invalid rows.
+The engine works in every mode, since it is plain C#. The component `KlySpreadsheetImport` reacts to clicks and input through Blazor events, so what matters is whether the page is interactive. Its only JavaScript is a small module (`_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js`): the keys of the review grid, loaded when the component first renders (not with `KeyboardNavigation="None"`), and the download of the template and the invalid rows.
 
 | Render mode | Component | Notes |
 | :--- | :--- | :--- |
@@ -45,9 +45,9 @@ The repository also includes [`Klyroo.Spreadsheet.Maui`](../src/Klyroo.Spreadshe
 
 ## Trimming and NativeAOT
 
-`Klyroo.Spreadsheet.Core` sets `IsTrimmable` and `IsAotCompatible` and ships with zero NuGet package dependencies on .NET 11. Its `.xlsx` reader enforces bounded entry reads and benefits from .NET 11 `ZipArchive` CRC-32 validation, rejecting corrupted archive entries with `InvalidDataException`. That turns on the trimming and AOT analyzers for the project, and the build treats warnings as errors, so the project builds without trim or AOT warnings. The schema is typed by your row class and reads its properties from member expressions: the expression is read (never compiled), each property setter becomes a delegate with `MethodInfo.CreateDelegate`, and the row class is created with `new()` or the factory you pass. The row type argument carries `DynamicallyAccessedMembers(PublicProperties)`, so the trimmer keeps the property setters of the row classes you use, and the analyzers accept it without a suppression. Two things to keep in mind: `SpreadsheetRule.Email` and `SpreadsheetRule.Pattern` use `System.Text.RegularExpressions`, and a Regex built at run time with `RegexOptions.Compiled` falls back to the interpreter on NativeAOT, where it still works. This repository does not run `dotnet publish -p:PublishAot=true` on a sample, so the AOT claim rests on the analyzers, not on a published binary.
+`Klyroo.Spreadsheet.Core` sets `IsTrimmable` and `IsAotCompatible` and ships with zero NuGet package dependencies on .NET 11. Its `.xlsx` reader enforces bounded entry reads and benefits from .NET 11 `ZipArchive` CRC-32 validation, rejecting corrupted archive entries with `InvalidDataException`. That turns on the trimming and AOT analyzers for the project, and the build treats warnings as errors, so the project builds without trim or AOT warnings. The schema is typed by your row class and reads its properties from member expressions: the expression is read (never compiled), each property setter becomes a delegate with `MethodInfo.CreateDelegate`, and the row class is created with `new()` or the factory you pass. The row type argument carries `DynamicallyAccessedMembers(PublicProperties)`, so the trimmer keeps the property setters of the row classes you use, and the analyzers accept it without a suppression. Two things to keep in mind: `SpreadsheetRule.Email` and `SpreadsheetRule.Pattern` use `System.Text.RegularExpressions`, and a Regex built at run time with `RegexOptions.Compiled` falls back to the interpreter on NativeAOT, where it still works. CI publishes `examples/HeadlessSpreadsheetExample` with NativeAOT and runs it.
 
-`Klyroo.Spreadsheet` sets `IsTrimmable` only, and it depends on `Klyroo.UI`, so trimming of a Blazor app that uses it follows the rules of that package. Do not assume Blazor WebAssembly AOT or NativeAOT for the component without testing your app.
+`Klyroo.Spreadsheet` and `Klyroo.Spreadsheet.Maui` set both too, so they build without trim or AOT warnings. They depend on `Klyroo.UI` and `Klyroo.UI.Maui`, whose rules an app follows as well. For these two the claim rests on the analyzers: no app that shows the wizard is published with NativeAOT here, so test yours.
 
 ## Not supported
 

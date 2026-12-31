@@ -120,7 +120,9 @@ public abstract partial class SpreadsheetImporter
             foreach (var key in batch) _lookedUpKeys.Add(key);
             if (found is { Count: > 0 })
             {
-                RefinalizeAll();
+                // Only the rows this batch found: rebuilding every row for each batch costs rows times batches. The dictionary compares keys its
+                // own way (a case-insensitive one also matches keys of other batches), so it is asked about every row.
+                RefinalizeRows(_parsed.Where(pr => RowKeyText(pr) is { Length: > 0 } key && found.Contains(key)).Select(pr => pr.Index));
                 Changed?.Invoke();
             }
         }

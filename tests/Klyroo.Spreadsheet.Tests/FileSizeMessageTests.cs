@@ -10,7 +10,7 @@ namespace Klyroo.Spreadsheet.Tests;
 // The size limit is said in megabytes when it is a whole number of them, otherwise in kilobytes: a limit of 500 KB used to read
 // "larger than 0 MB".
 [PinCulture]
-public sealed class FileSizeMessageTests : BunitContext
+public sealed class FileSizeMessageTests : SpreadsheetComponentTests
 {
     public FileSizeMessageTests()
     {

@@ -10,7 +10,7 @@ namespace Klyroo.Spreadsheet.Tests;
 
 // Large files: the importer touches only the rows a change concerns, caches the lists it builds, and pages the review.
 [PinCulture]
-public sealed class ScaleTests : BunitContext
+public sealed class ScaleTests : SpreadsheetComponentTests
 {
     private const int Rows = 50_000;
 
@@ -282,7 +282,7 @@ public sealed class ScaleTests : BunitContext
     }
 
     [Fact]
-    public void Answering_a_value_reads_only_the_rows_that_hold_it()
+    public void Answering_a_value_does_not_reparse_unrelated_columns()
     {
         var parsed = 0;
         var importer = new SpreadsheetImporter<ImportRow>(SpreadsheetSchema.For<ImportRow>(sb =>
@@ -295,7 +295,7 @@ public sealed class ScaleTests : BunitContext
 
         importer.AnswerValue("Level", "weird", new SpreadsheetValueAnswer(SpreadsheetValueAnswerAction.Map, "a", "A"));
 
-        Assert.Equal(loaded + 5, parsed);                    // the five rows that hold "weird"
+        Assert.Equal(loaded, parsed);
         Assert.Empty(importer.OpenQuestions);
         Assert.Equal(500, importer.ImportableRows.Count);
     }
@@ -486,5 +486,93 @@ public sealed class ScaleTests : BunitContext
         Assert.Equal(7, importer.EffectiveMaxRows);
         Assert.Equal(7, importer.ImportableRows.Count);
         Assert.NotNull(cut.Find("[data-slot=spreadsheet-row-limit]"));
+    }
+
+    [Fact]
+    public async Task A_batch_of_existing_records_rebuilds_only_the_rows_it_found()
+    {
+        var importer = new SpreadsheetImporter<ImportRow>(SpreadsheetSchema.For<ImportRow>(sb =>
+        {
+            sb.RowKey(sb.Column(r => r.Code));
+            sb.ExistingAction = SpreadsheetExistingAction.Update;
+            sb.LookupBatchSize = 100;
+            // One record per batch, and the first batch answers with a dictionary that ignores case: it also covers a key of the last batch.
+            sb.LookupExistingRecordsAsync = (keys, _) => Task.FromResult<IReadOnlyDictionary<string, ImportRow>>(
+                new Dictionary<string, ImportRow>(StringComparer.OrdinalIgnoreCase) { [keys[0]] = new() });
+        }));
+        importer.LoadText("Code\n" + string.Join('\n', Enumerable.Range(0, 1_000).Select(i => i == 999 ? "K0" : $"k{i}")), "keys.csv");
+        var before = importer.AllRows;
+
+        await importer.ValidateAsync(Xunit.TestContext.Current.CancellationToken);
+
+        var after = importer.AllRows;
+        var changed = Enumerable.Range(0, 1_000).Where(i => !ReferenceEquals(before[i], after[i])).ToArray();
+        Assert.Equal([0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 999], changed);
+        Assert.All(changed, i => Assert.Equal(SpreadsheetRowMode.Update, after[i].Mode));
+        Assert.Equal(SpreadsheetRowMode.Create, after[1].Mode);
+    }
+
+    [Fact]
+    public void The_page_of_the_review_is_the_same_list_until_something_changes()
+    {
+        var importer = new SpreadsheetImporter<ImportRow>(BulkSchema());
+        importer.LoadText(BulkCsv(120), "bulk.csv");
+
+        var page = importer.ReviewPageRows;
+        Assert.Same(page, importer.ReviewPageRows);
+
+        importer.EditCell(0, "Email", "bad");
+        var edited = importer.ReviewPageRows;
+        Assert.NotSame(page, edited);
+        Assert.True(edited[0].Edited);
+        Assert.False(page[0].Edited);
+
+        importer.SetReviewPage(1);
+        Assert.Equal(50, importer.ReviewPageRows[0].Index);
+        importer.SetReviewPageSize(25);
+        Assert.Equal(25, importer.ReviewPageRows.Count);
+        importer.SetReviewTab(SpreadsheetReviewTab.Invalid);
+        Assert.Equal([0], importer.ReviewPageRows.Select(r => r.Index));
+        importer.ClearFile();
+        Assert.Empty(importer.ReviewPageRows);
+    }
+
+    [Fact]
+    public async Task The_pending_count_is_the_length_of_the_pending_rows()
+    {
+        var importer = new SpreadsheetImporter<ImportRow>(SpreadsheetSchema.For<ImportRow>(sb =>
+        {
+            sb.BatchSize = 2;
+            sb.Column(r => r.Name, c => c.Required());
+            sb.Column(r => r.Note);
+            sb.OnSubmit = rows => rows[0].Index >= 2 ? throw new InvalidOperationException("down") : Task.FromResult<IReadOnlyList<SpreadsheetRejectedRow>?>(null);
+        }));
+        importer.LoadText("Name;Note\na;1\nb;2\nc;3\n;4\ne;5", "n.csv");
+        Assert.Equal((4, 4), (importer.PendingCount, importer.PendingRows.Count));
+
+        await importer.SubmitAsync(Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Equal((2, 2), (importer.PendingCount, importer.PendingRows.Count));
+    }
+
+    [Fact]
+    public void Rendering_the_review_of_a_large_file_does_not_allocate_per_row_of_the_file()
+    {
+        const int rows = 20_000;
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var importer = new SpreadsheetImporter<ImportRow>(BulkSchema());
+        importer.LoadText(BulkCsv(rows), "bulk.csv");
+        while (importer.CurrentStepKey != "review" && importer.NextStep()) { }
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer).Add(x => x.MaxRows, null));
+        Assert.Contains("spreadsheet-review", cut.Markup);
+        cut.InvokeAsync(() => importer.EditCell(0, "Email", "bad"));
+        cut.Render();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 1; i <= 10; i++) cut.InvokeAsync(() => importer.EditCell(i, "Email", "bad"));
+        var perEdit = (GC.GetAllocatedBytesForCurrentThread() - before) / 10;
+
+        // A copy of the row array alone is 8 bytes per row; the scan of the issues of every row was about 180.
+        Assert.True(perEdit < rows * 40L, $"An edit and its render allocated {perEdit / 1024} KB for {rows} rows");
     }
 }
