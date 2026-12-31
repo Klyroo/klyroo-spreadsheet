@@ -77,6 +77,27 @@ public static partial class SpreadsheetLocales
         AllIssues = "Alle problemen",
         SearchRows = "Rijen zoeken",
         SearchPlaceholder = "Rijen zoeken…",
+        FindAndReplace = "Zoeken en vervangen",
+        ReplaceTitle = "Een waarde in een kolom vervangen",
+        ReplaceColumn = "Kolom",
+        ReplaceFind = "Zoeken",
+        ReplaceWith = "Vervangen door",
+        ReplaceWholeCell = "Alleen de hele cel",
+        ReplaceMatches = n => n switch
+        {
+            0 => "Geen cel te wijzigen",
+            1 => "1 cel te wijzigen",
+            _ => $"{Grouped(n, ".")} cellen te wijzigen",
+        },
+        ReplaceAll = "Alles vervangen",
+        CellsReplaced = n => n switch
+        {
+            0 => "Geen cel vervangen",
+            1 => "1 cel vervangen",
+            _ => $"{Grouped(n, ".")} cellen vervangen",
+        },
+        ReplaceHint = "Hoofdletters en kleine letters tellen niet. Elke gewijzigde cel kan in de rijdetails ongedaan worden gemaakt.",
+        CloseReplace = "Sluiten",
         SelectedCount = n => $"{Grouped(n, ".")} geselecteerd",
         LeaveOut = "Overslaan",
         Restore = "Herstellen",

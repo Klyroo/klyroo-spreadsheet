@@ -14,6 +14,8 @@
     <Description>The native .NET MAUI import wizard for Klyroo.Spreadsheet (no WebView): a file picker, column mapping, value mapping, a review grid with inline editing and a validation summary over the Klyroo.Spreadsheet.Core engine, drawn with the Klyroo.UI design tokens.</Description>
     <PackageTags>maui;dotnet-maui;android;ios;import;csv;xlsx;excel;wizard</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">17.0</SupportedOSPlatformVersion>

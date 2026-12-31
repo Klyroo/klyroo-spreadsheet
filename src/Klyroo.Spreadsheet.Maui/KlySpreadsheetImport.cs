@@ -8,7 +8,7 @@ namespace Klyroo.Spreadsheet.Maui;
 /// <item><description><b>File</b>: the file picker of the device (CSV, TSV, text, <c>.xlsx</c> or <c>.xls</c>), a paste box, the template to download, the columns the schema expects, then the loaded file with its sheet and header row.</description></item>
 /// <item><description><b>Columns</b>: the column mapping, with the suggestions of the engine.</description></item>
 /// <item><description><b>Values</b>: the unknown values, which the user maps, creates, leaves empty or skips.</description></item>
-/// <item><description><b>Review</b>: the validation summary, a preview grid of the rows (tabs, severity, issue and text filters, pages, selection, inline cell edits, a row inspector).</description></item>
+/// <item><description><b>Review</b>: the validation summary, a preview grid of the rows (tabs, severity, issue and text filters, pages, selection, inline cell edits, find and replace in a column, a row inspector).</description></item>
 /// <item><description><b>Import</b>: the summary, the progress, the rows the server refused.</description></item>
 /// </list>
 /// </summary>
@@ -31,6 +31,8 @@ public class KlySpreadsheetImport : Border
     public static readonly BindableProperty PageSizeProperty = BindableProperty.Create(nameof(PageSize), typeof(int), typeof(KlySpreadsheetImport), SpreadsheetImporter.DefaultReviewPageSize, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).ApplySettings());
     /// <summary>Identifies <see cref="MaxRows"/>.</summary>
     public static readonly BindableProperty MaxRowsProperty = BindableProperty.Create(nameof(MaxRows), typeof(int?), typeof(KlySpreadsheetImport), (int?)DefaultMaxRows, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).ApplySettings());
+    /// <summary>Identifies <see cref="FindAndReplace"/>.</summary>
+    public static readonly BindableProperty FindAndReplaceProperty = BindableProperty.Create(nameof(FindAndReplace), typeof(bool), typeof(KlySpreadsheetImport), true, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).Redraw());
     /// <summary>Identifies <see cref="Wizard"/>.</summary>
     public static readonly BindableProperty WizardProperty = BindableProperty.Create(nameof(Wizard), typeof(bool), typeof(KlySpreadsheetImport), true, propertyChanged: (b, _, _) => ((KlySpreadsheetImport)b).Redraw());
 
@@ -95,6 +97,14 @@ public class KlySpreadsheetImport : Border
     /// <summary>The most rows an import takes when <see cref="SpreadsheetSchema.MaxRows"/> is not set, 10,000 by default. Rows past the limit are left out and the wizard says how many. <see langword="null"/> removes the limit. A <see cref="SpreadsheetSchema.MaxRows"/> in the schema wins over this value.</summary>
     public int? MaxRows { get => (int?)GetValue(MaxRowsProperty); set => SetValue(MaxRowsProperty, value); }
 
+    /// <summary>
+    /// Adds a Find and replace button to the review when the user may edit a column (<see langword="true"/> by default). It shows a panel that replaces a value in every
+    /// cell of a column the user may edit, with <see cref="SpreadsheetImporter.ReplaceInColumn"/>: the column, the text to find, the text to put instead, and whether it is
+    /// the whole cell (the default) or a part of it, letter case ignored. The panel counts the cells that would change before Replace all applies it, and the screen reader
+    /// is told how many changed. Each changed cell is an edit that Undo of the row inspector reverts.
+    /// </summary>
+    public bool FindAndReplace { get => (bool)GetValue(FindAndReplaceProperty); set => SetValue(FindAndReplaceProperty, value); }
+
     /// <summary>Shows the step bar and the Back, Continue and Import buttons. When <see langword="false"/> only the current step is drawn and your code moves between steps with the step methods of the importer.</summary>
     public bool Wizard { get => (bool)GetValue(WizardProperty); set => SetValue(WizardProperty, value); }
 
@@ -135,6 +145,9 @@ public class KlySpreadsheetImport : Border
     internal (int RowIndex, string FieldKey)? EditingCell { get; set; }
 
     internal string EditingText { get; set; } = "";
+
+    /// <summary>What a screen reader is told after a replacement, before the counts, until the panel closes, a cell is edited or undone, or the review is left.</summary>
+    internal string? ReplacedAnnouncement { get; set; }
 
     /// <summary>Saves a file instead of the platform, for the tests.</summary>
     internal Func<SpreadsheetDownload, Task>? Saver { get; set; }
@@ -385,8 +398,13 @@ public class KlySpreadsheetImport : Border
                     var failed = importer.SubmitError is { Length: > 0 } error ? $"{texts.ImportFailed}. {error}" : texts.ImportFailed;
                     return ImportSubmitStep.RollbackText(importer, texts) is { } undone ? $"{failed}. {undone}" : failed;
             }
-            if (importer.CurrentStepKey != "review") return "";
+            if (importer.CurrentStepKey != "review")
+            {
+                ReplacedAnnouncement = null;
+                return "";
+            }
             var counts = texts.LiveReview(importer.ImportableCount, importer.InvalidCount, importer.DiscardedCount);
+            if (ReplacedAnnouncement is { } replaced) counts = $"{replaced}. {counts}";
             return importer.HasAsyncChecks && importer.ValidationStatus == SpreadsheetValidationStatus.Running ? $"{texts.CheckingRows} {counts}" : counts;
         }
     }
@@ -400,6 +418,13 @@ public class KlySpreadsheetImport : Border
         if (_announcedAt is { } at && now - at < ProgressAnnouncementInterval) return _progressAnnouncement;
         _announcedAt = now;
         return _progressAnnouncement = texts.LiveImporting(importer.SubmitDone, importer.SubmitTotal);
+    }
+
+    // Forgets what was said last, so that a second replacement with the same result is announced too.
+    internal void AnnounceReplaced(string text)
+    {
+        ReplacedAnnouncement = text;
+        _announced = "";
     }
 
     private void Announce()
@@ -491,6 +516,7 @@ public class KlySpreadsheetImport : Border
 
     internal void StartCellEdit(int rowIndex, string fieldKey, string currentText)
     {
+        ReplacedAnnouncement = null;
         EditingCell = (rowIndex, fieldKey);
         EditingText = currentText;
         Redraw();
@@ -502,6 +528,13 @@ public class KlySpreadsheetImport : Border
         EditingCell = null;
         Importer?.EditCell(rowIndex, fieldKey, EditingText);
         Redraw();
+    }
+
+    // The undo of the row inspector is an edit of the cell: the screen reader is told the counts it changes, not the last replacement again.
+    internal void RevertCell(int rowIndex, string fieldKey)
+    {
+        ReplacedAnnouncement = null;
+        Importer?.RevertCell(rowIndex, fieldKey);
     }
 
     // The limit in megabytes when it is a whole number of them, else in kilobytes (at least 1), so a 500 KB limit does not read "larger than 0 MB".

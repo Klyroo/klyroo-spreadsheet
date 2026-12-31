@@ -259,6 +259,49 @@ public sealed record SpreadsheetTexts
     /// <summary>The placeholder of the search box (<c>"Search rows…"</c>).</summary>
     public string SearchPlaceholder { get; init; } = "Search rows…";
 
+    /// <summary>The button that shows and hides the find and replace of the review, when <see cref="KlySpreadsheetImport.FindAndReplace"/> is set (<c>"Find and replace"</c>).</summary>
+    public string FindAndReplace { get; init; } = "Find and replace";
+
+    /// <summary>The heading and accessible name of the find and replace panel (<c>"Replace a value in a column"</c>).</summary>
+    public string ReplaceTitle { get; init; } = "Replace a value in a column";
+
+    /// <summary>The label of the column list of the find and replace (<c>"Column"</c>).</summary>
+    public string ReplaceColumn { get; init; } = "Column";
+
+    /// <summary>The label of the text to find (<c>"Find"</c>).</summary>
+    public string ReplaceFind { get; init; } = "Find";
+
+    /// <summary>The label of the replacement text (<c>"Replace with"</c>).</summary>
+    public string ReplaceWith { get; init; } = "Replace with";
+
+    /// <summary>The label of the check box that matches the whole cell instead of a part of it (<c>"Match the whole cell"</c>).</summary>
+    public string ReplaceWholeCell { get; init; } = "Match the whole cell";
+
+    /// <summary>The preview of the find and replace: how many cells would change, given that number (<c>"3 cells to change"</c>, <c>"No cell to change"</c>).</summary>
+    public Func<int, string> ReplaceMatches { get; init; } = n => n switch
+    {
+        0 => "No cell to change",
+        1 => "1 cell to change",
+        _ => $"{Grouped(n)} cells to change",
+    };
+
+    /// <summary>The button that replaces the value in every matching cell of the column (<c>"Replace all"</c>).</summary>
+    public string ReplaceAll { get; init; } = "Replace all";
+
+    /// <summary>What the panel shows and the screen reader is told after a replacement, given the number of cells changed (<c>"3 cells replaced"</c>).</summary>
+    public Func<int, string> CellsReplaced { get; init; } = n => n switch
+    {
+        0 => "No cell replaced",
+        1 => "1 cell replaced",
+        _ => $"{Grouped(n)} cells replaced",
+    };
+
+    /// <summary>The note under the find and replace: letter case and undo (<c>"Letter case is ignored. Each changed cell can be undone in the row inspector."</c>).</summary>
+    public string ReplaceHint { get; init; } = "Letter case is ignored. Each changed cell can be undone in the row inspector.";
+
+    /// <summary>The button that closes the find and replace (<c>"Close"</c>).</summary>
+    public string CloseReplace { get; init; } = "Close";
+
     /// <summary>The size of the selection, given the number of rows (<c>"3 selected"</c>).</summary>
     public Func<int, string> SelectedCount { get; init; } = n => $"{Grouped(n)} selected";
 

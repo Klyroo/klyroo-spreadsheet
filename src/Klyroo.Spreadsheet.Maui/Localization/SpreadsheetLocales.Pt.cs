@@ -77,6 +77,27 @@ public static partial class SpreadsheetLocales
         AllIssues = "Todos os problemas",
         SearchRows = "Pesquisar linhas",
         SearchPlaceholder = "Pesquisar linhas…",
+        FindAndReplace = "Localizar e substituir",
+        ReplaceTitle = "Substituir um valor numa coluna",
+        ReplaceColumn = "Coluna",
+        ReplaceFind = "Localizar",
+        ReplaceWith = "Substituir por",
+        ReplaceWholeCell = "Apenas a célula inteira",
+        ReplaceMatches = n => n switch
+        {
+            0 => "Nenhuma célula a alterar",
+            1 => "1 célula a alterar",
+            _ => $"{Grouped(n, ".")} células a alterar",
+        },
+        ReplaceAll = "Substituir tudo",
+        CellsReplaced = n => n switch
+        {
+            0 => "Nenhuma célula substituída",
+            1 => "1 célula substituída",
+            _ => $"{Grouped(n, ".")} células substituídas",
+        },
+        ReplaceHint = "Maiúsculas e minúsculas não são distinguidas. Cada célula alterada pode ser anulada no detalhe da linha.",
+        CloseReplace = "Fechar",
         SelectedCount = n => n == 1 ? "1 selecionada" : $"{Grouped(n, ".")} selecionadas",
         LeaveOut = "Excluir",
         Restore = "Repor",

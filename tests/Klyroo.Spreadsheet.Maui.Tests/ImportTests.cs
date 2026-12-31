@@ -110,6 +110,7 @@ public class ImportTests
         Assert.Equal(10_000, wizard.MaxRows);
         Assert.Equal(KlySpreadsheetImport.DefaultMaxRows, wizard.MaxRows);
         Assert.True(wizard.Wizard);
+        Assert.True(wizard.FindAndReplace);
         Assert.Null(wizard.Importer);
         Assert.Null(wizard.PickFileAsync);
     }

@@ -190,7 +190,7 @@ In Blazor, give the same importer to `KlySpreadsheetImport`. Users choose or dro
 ## Compatibility
 
 - .NET 10 and .NET 11: the packages target `net10.0` and `net11.0`, and building this repository needs the .NET 11 SDK (`global.json`).
-- `Klyroo.Spreadsheet.Core` has no package dependencies on `net11.0` (on `net10.0` it depends on `Microsoft.Extensions.Logging.Abstractions`) and is marked `IsTrimmable` and `IsAotCompatible`.
+- `Klyroo.Spreadsheet.Core` has no package dependencies on `net11.0` (on `net10.0` it depends on `Microsoft.Extensions.Logging.Abstractions`) and, like `Klyroo.Spreadsheet`, is marked `IsTrimmable` and `IsAotCompatible`.
 - `Klyroo.Spreadsheet` needs an interactive render mode (Interactive Server, WebAssembly or Auto): the component handles events through Blazor, so under Static SSR it renders but does not respond.
 - `Klyroo.Spreadsheet` declares the `browser`, `ios`, `android`, `maccatalyst` and `windows` platforms for .NET MAUI Blazor Hybrid.
 - Delimited text (CSV, TSV, semicolon-separated), `.xlsx` workbooks and legacy `.xls` workbooks (Excel 97 to 2003) are read. Formulas are not evaluated, and password-protected or Excel 5.0/95 `.xls` files are refused.

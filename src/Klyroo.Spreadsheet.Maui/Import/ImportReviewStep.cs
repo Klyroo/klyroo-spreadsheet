@@ -10,11 +10,13 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
 {
     private readonly KlySpreadsheetImport _owner;
     private readonly KlyInput _search = new() { ReturnType = ReturnType.Search, Size = KlySize.Sm };
+    private readonly ImportReplacePanel _replace;
     private bool _syncingSearch;
 
     public ImportReviewStep(KlySpreadsheetImport owner)
     {
         _owner = owner;
+        _replace = new ImportReplacePanel(owner);
         Spacing = 12;
         _search.TextChanged += (_, e) =>
         {
@@ -35,6 +37,8 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
     public KlySelect? LevelSelect { get; private set; }
     public KlySelect? IssueSelect { get; private set; }
     public KlyInput Search => _search;
+    public KlyButton? ReplaceToggle { get; private set; }
+    public ImportReplacePanel ReplacePanel => _replace;
     public Grid? Table { get; private set; }
     public IReadOnlyList<(SpreadsheetRow Row, CheckBox Select, Label Number, Border Status)> Rows { get; private set; } = [];
     public IReadOnlyList<(SpreadsheetRow Row, string FieldKey, View Cell)> Cells { get; private set; } = [];
@@ -57,6 +61,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         ImportableCount = InvalidCount = DiscardedCount = null;
         Tabs = [];
         LevelSelect = IssueSelect = null;
+        ReplaceToggle = null;
         Table = null;
         Rows = [];
         Cells = [];
@@ -197,6 +202,14 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
             IssueSelect = issue;
             filters.Add(issue);
         }
+        var canReplace = _owner.FindAndReplace && ImportReplacePanel.Columns(importer).Any();
+        if (canReplace)
+        {
+            var toggle = SheetUi.Button(texts.FindAndReplace, KlyButtonVariant.Outline, KlyColor.Neutral, _replace.Toggle);
+            toggle.Margin = new Thickness(0, 0, 8, 8);
+            ReplaceToggle = toggle;
+            filters.Add(toggle);
+        }
         Children.Add(filters);
 
         _search.Placeholder = texts.SearchPlaceholder;
@@ -212,6 +225,17 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
         }
         DisplayDetach(_search);
         Children.Add(_search);
+
+        if (canReplace)
+        {
+            _replace.Refresh();
+            DisplayDetach(_replace);
+            Children.Add(_replace);
+        }
+        else
+        {
+            _replace.Close();
+        }
     }
 
     private static void DisplayDetach(View view)
@@ -562,7 +586,7 @@ internal sealed class ImportReviewStep : VerticalStackLayout, IImportStep
                 var label = importer.Fields.FirstOrDefault(f => f.Column.Key == fieldKey)?.Column.EffectiveLabel ?? fieldKey;
                 var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
                 row.Add(SheetUi.Text($"{label}: {cell.OriginalText} → {cell.Text}", 12, KlyMauiTheme.Text), 0);
-                var undo = SheetUi.Link(texts.Undo, () => importer.RevertCell(inspected.Index, fieldKey));
+                var undo = SheetUi.Link(texts.Undo, () => _owner.RevertCell(inspected.Index, fieldKey));
                 undo.IsEnabled = !importer.IsRowAccepted(inspected.Index);
                 row.Add(undo, 1);
                 buttons.Add(undo);
