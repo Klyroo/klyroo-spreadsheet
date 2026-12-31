@@ -57,10 +57,12 @@ public sealed class LocalizationTests : BunitContext
                     Func<string, string, string> f => new[] { f("Office", "A, B") },
                     Func<int, int, string> f => new[] { f(1, 1), f(2, 12), f(1500, 20000) },
                     Func<int, int, int, string> f => new[] { f(1, 1, 1), f(2, 12, 1500) },
+                    SpreadsheetIssueTexts issues => new[] { issues.Required },     // its messages are the Issue... properties
                     _ => throw new InvalidOperationException($"{property.Name} has an unexpected type."),
                 };
                 Assert.All(shown, s => Assert.False(string.IsNullOrWhiteSpace(s), $"{code}.{property.Name}"));
             }
+            Assert.Same(SpreadsheetIssueLocales.Tables[code], texts.Issues);     // the messages of the issues are in Core, once
             if (code != "en")
             {
                 // A translated set does not fall back to the English text of a label.

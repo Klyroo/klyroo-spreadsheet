@@ -67,6 +67,7 @@ flowchart LR
 | `src/Klyroo.Spreadsheet.Core/SpreadsheetXlsReader.cs`, `CompoundFile.cs`, `BiffWorkbookReader.cs`, `BiffCursor.cs` | The legacy `.xls` reader: the OLE2 compound file, then the BIFF8 records. |
 | `src/Klyroo.Spreadsheet.Core/SpreadsheetReadBudget.cs` | The limits a workbook reader enforces on an untrusted file, shared by both readers. |
 | `src/Klyroo.Spreadsheet/KlySpreadsheetImport.razor` | The Blazor wizard: the five steps, the review table and the row inspector. |
+| `src/Klyroo.Spreadsheet.Core/Localization/` | The messages of the issues, one set per locale, for the two wizards and for apps without one. |
 | `src/Klyroo.Spreadsheet/SpreadsheetTexts.cs`, `Localization/` | Every user-visible text of the wizard, and one set per locale in `SpreadsheetLocales.*.cs`. |
 | `src/Klyroo.Spreadsheet/wwwroot` | The stylesheet and the download helper (`klyroo-spreadsheet.js`, plain readable source). |
 | `build/build-css.sh` | Regenerates `klyroo-spreadsheet.css` from the sources with the Tailwind CLI (see [The stylesheet](#the-stylesheet)). |
@@ -106,7 +107,7 @@ iOS and Mac Catalyst are built on macOS only, and Windows on Windows. A change t
 
 ## Translations
 
-The wizard texts live in `SpreadsheetTexts` (English defaults) and in one file per locale in `src/Klyroo.Spreadsheet/Localization`, registered in `SpreadsheetLocales.Tables`. Every file except English, French and German starts with a comment that marks it as a draft for review. When a native speaker has reviewed a file, remove that comment and the "Needs review" of its summary, add its code to `SpreadsheetLocales.ReviewedCodes`, and update the expected list in `tests/Klyroo.Spreadsheet.Tests/LocalizationTests.cs`, which pins `ReviewedCodes` and checks that every table is complete.
+The wizard texts live in `SpreadsheetTexts` (English defaults) and in one file per locale in `src/Klyroo.Spreadsheet/Localization`, registered in `SpreadsheetLocales.Tables`. The messages of the issues are the exception: `SpreadsheetIssueTexts` and `SpreadsheetIssueLocales` in `src/Klyroo.Spreadsheet.Core/Localization` hold them once for the Blazor and the native wizard. Every file except English, French and German starts with a comment that marks it as a draft for review. When a native speaker has reviewed a file, remove that comment and the "Needs review" of its summary, add its code to `SpreadsheetLocales.ReviewedCodes`, and update the expected list in `tests/Klyroo.Spreadsheet.Tests/LocalizationTests.cs`, which pins `ReviewedCodes` and checks that every table is complete.
 
 ## The stylesheet
 

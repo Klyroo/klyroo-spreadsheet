@@ -541,6 +541,21 @@ foreach (var issue in importer.InvalidRows.SelectMany(r => r.Issues))
 }
 ```
 
+The messages of the issues are in `Klyroo.Spreadsheet.Core`, so an API or a console app that has no wizard shows them in the language of its user too. `SpreadsheetIssueLocales.Resolve(culture)` gives the `SpreadsheetIssueTexts` of a culture (the current UI culture without an argument), and its `Resolve` the message of an issue:
+
+```csharp
+using System.Globalization;
+
+var texts = SpreadsheetIssueLocales.Resolve(CultureInfo.GetCultureInfo("fr-CA"));
+foreach (var issue in importer.InvalidRows.SelectMany(r => r.Issues))
+{
+    Console.WriteLine(texts.Resolve(issue));
+}
+File.WriteAllText("a-corriger.csv", importer.ExportInvalidRowsCsv(texts.Resolve, "Problèmes"));
+```
+
+The `Issues` of a `SpreadsheetTexts` is that set. Change one message with the `Issue...` properties as above, or all of them with `Issues`.
+
 The invalid rows download is written in the locale too (`ExportInvalidRowsCsv` takes the function that turns an issue into text and the heading of the last column). The text you give to the component is never translated: `Title` (the heading defaults to the word Import of the locale), column labels and descriptions, and your own rule messages. The `InvalidDataException` messages of the file readers are English.
 
 **Announcements.** The component has a visually hidden live region (`aria-live="polite"`) that says the counts of the review as they change ("To import: 118. With errors: 2. Left out: 0.") and the progress and the end of the import ("Importing: 40 of 120 rows", "120 rows imported"), in the locale of the user. Progress is announced at most every 3 seconds, not per batch, and the end at once; before the number of rows to send is known it says only "Importing…". The notices that appear on their own (saved mapping applied, row limit, state of the checks) are `role="status"` regions too.

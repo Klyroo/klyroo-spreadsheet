@@ -657,7 +657,7 @@ public abstract partial class SpreadsheetImporter
         if (diagnostic is { Kind: SpreadsheetCellDiagnosticKind.ExcelError })
         {
             var rawError = string.IsNullOrEmpty(diagnostic.RawText) ? cellText : diagnostic.RawText;
-            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.excel-error", SpreadsheetIssueLevel.Error, $"Excel error value \"{rawError}\"", [rawError]);
+            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.excel-error", SpreadsheetIssueLevel.Error, $"The file holds the error {rawError}", [rawError]);
             rowIssues.Add(fieldIssue);
             cellViews[col.Key] = new SpreadsheetCellView(cellText, originalText, displayText, hasEdit, defaulted, created, fieldIssue);
             return;
@@ -665,7 +665,7 @@ public abstract partial class SpreadsheetImporter
 
         if (diagnostic is { Kind: SpreadsheetCellDiagnosticKind.UncachedFormulaError })
         {
-            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.formula-uncached", SpreadsheetIssueLevel.Error, "Formula cell has no cached value", []);
+            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.formula-uncached", SpreadsheetIssueLevel.Error, "The file has no value for this formula", []);
             rowIssues.Add(fieldIssue);
             cellViews[col.Key] = new SpreadsheetCellView(cellText, originalText, displayText, hasEdit, defaulted, created, fieldIssue);
             return;
@@ -673,7 +673,7 @@ public abstract partial class SpreadsheetImporter
 
         if (diagnostic is { Kind: SpreadsheetCellDiagnosticKind.UncachedFormulaWarning })
         {
-            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.formula-uncached", SpreadsheetIssueLevel.Warning, "Formula cell has no cached value", []);
+            fieldIssue = new SpreadsheetRowIssue(col.Key, "cell.formula-uncached", SpreadsheetIssueLevel.Warning, "The file has no value for this formula", []);
             rowIssues.Add(fieldIssue);
         }
 
