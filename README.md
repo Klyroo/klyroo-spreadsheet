@@ -50,7 +50,7 @@ The [playground](https://klyroo.xyz/playground/spreadsheet/) runs the real wizar
 - **12 languages**: the wizard, its validation messages and its screen reader announcements follow the Klyroo.UI locale (English, French and German reviewed, nine drafts), and any text can be changed per locale.
 - **Large files**: parses a file once and then updates only the rows a change concerns, so editing a cell of a 50,000-row file takes milliseconds, and the wizard pages its review table and caps an import at 10,000 rows by default.
 - **Saved mappings**: stores the column mapping and value answers of an import as JSON (source-generated, AOT-safe) and applies them automatically to the next file with the same headers.
-- **Batched submit with retry**: sends importable rows to your callback in batches, shows the rows the server refused as errors on those rows, and sends only them again.
+- **Batched submit with retry**: sends importable rows to your callback in batches, shows the rows the server refused as errors on those rows, and sends only them again. Each submit returns a report per batch, and an opt-in `OnRollbackAsync` removes the batches already saved when a later one fails.
 
 ## Packages
 

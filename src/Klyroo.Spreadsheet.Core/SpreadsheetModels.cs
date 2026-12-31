@@ -166,9 +166,9 @@ public enum SpreadsheetSubmitStatus
     Running,
     /// <summary>The last submit finished. Rows may still have been rejected, see <see cref="SpreadsheetImporter.RejectedCount"/>.</summary>
     Done,
-    /// <summary>The submit callback threw. <see cref="SpreadsheetImporter.SubmitError"/> holds the message when it was meant for the uploader (<see cref="SpreadsheetUserMessageException"/>); any other exception goes to <see cref="SpreadsheetImporter.Logger"/>. The rows accepted before the failure stay accepted, and <see cref="SpreadsheetImporter.SubmitAsync"/> resumes with the rest.</summary>
+    /// <summary>The submit callback threw. <see cref="SpreadsheetImporter.SubmitError"/> holds the message when it was meant for the uploader (<see cref="SpreadsheetUserMessageException"/>); any other exception goes to <see cref="SpreadsheetImporter.Logger"/>. The rows accepted before the failure stay accepted (unless <see cref="SpreadsheetSchema{TRow}.OnRollbackAsync"/> removed them), and <see cref="SpreadsheetImporter.SubmitAsync"/> resumes with the rest.</summary>
     Error,
-    /// <summary>The submit was cancelled, through <see cref="SpreadsheetImporter.CancelSubmit"/> or the token given to <see cref="SpreadsheetImporter.SubmitAsync"/>. The rows accepted so far stay accepted, and <see cref="SpreadsheetImporter.SubmitAsync"/> resumes with the rest.</summary>
+    /// <summary>The submit was cancelled, through <see cref="SpreadsheetImporter.CancelSubmit"/> or the token given to <see cref="SpreadsheetImporter.SubmitAsync"/>. The rows accepted so far stay accepted (unless <see cref="SpreadsheetSchema{TRow}.OnRollbackAsync"/> removed them), and <see cref="SpreadsheetImporter.SubmitAsync"/> resumes with the rest.</summary>
     Cancelled,
 }
 
@@ -560,7 +560,7 @@ public abstract partial class SpreadsheetImporter
     // Submit state
     /// <summary>The state of the current or last submit.</summary>
     public SpreadsheetSubmitStatus SubmitStatus { get; private set; } = SpreadsheetSubmitStatus.Idle;
-    /// <summary>How many rows of the current or last submit have been sent so far.</summary>
+    /// <summary>How many rows of the current or last submit have been sent so far. Zero after a rollback.</summary>
     public int SubmitDone { get; private set; }
     /// <summary>How many rows the current or last submit sends.</summary>
     public int SubmitTotal { get; private set; }
@@ -570,6 +570,8 @@ public abstract partial class SpreadsheetImporter
     public int RejectedCount => _serverRejections.Count;
     /// <summary>The message of a <see cref="SpreadsheetUserMessageException"/> thrown by the submit callback, shown as it is, or <see langword="null"/>. It is <see langword="null"/> too after any other exception (the component then shows a generic text, and the exception is logged through <see cref="Logger"/>), so check <see cref="SubmitStatus"/> for the failure.</summary>
     public string? SubmitError { get; private set; }
+    /// <summary>What the last submit did, batch by batch: what <see cref="SubmitAsync"/> returned, for code that did not call it (the component does). <see langword="null"/> before the first submit, while one is running, and after a new file or <see cref="ResetSubmit"/>.</summary>
+    public SpreadsheetSubmitReport? LastSubmitReport { get; private set; }
 
     // Wizard steps state
     /// <summary>The key of the wizard step in progress: <c>file</c>, <c>columns</c>, <c>values</c>, <c>review</c> or <c>submit</c>.</summary>

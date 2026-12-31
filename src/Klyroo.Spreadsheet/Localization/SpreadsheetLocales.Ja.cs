@@ -136,6 +136,8 @@ public static partial class SpreadsheetLocales
         ImportFailed = "インポートに失敗しました",
         Progress = (done, total) => $"{Grouped(done, ",")} / {Grouped(total, ",")}",
         AlreadyImported = n => $"{Grouped(n, ",")}行はインポート済みで、再送信されません。",
+        ImportRolledBack = "保存済みの行は削除されました。次回はすべての行を送信します。",
+        RollbackFailed = "保存済みの行を削除できませんでした。",
         RowsRefused = n => $"拒否された行: {Grouped(n, ",")}",
         SendAgain = "再送信",
         SeeThem = "表示",

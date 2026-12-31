@@ -249,9 +249,10 @@
                         ? $"{T.RowsImported(importer.ImportedCount)}. {T.RowsRefused(importer.RejectedCount)}."
                         : T.RowsImported(importer.ImportedCount);
                 case SpreadsheetSubmitStatus.Cancelled:
-                    return T.ImportCancelled;
+                    return RollbackText is { } removed ? $"{T.ImportCancelled}. {removed}" : T.ImportCancelled;
                 case SpreadsheetSubmitStatus.Error:
-                    return importer.SubmitError is { Length: > 0 } error ? $"{T.ImportFailed}. {error}" : T.ImportFailed;
+                    var failed = importer.SubmitError is { Length: > 0 } error ? $"{T.ImportFailed}. {error}" : T.ImportFailed;
+                    return RollbackText is { } undone ? $"{failed}. {undone}" : failed;
             }
             if (importer.CurrentStepKey != "review")
             {
@@ -265,6 +266,14 @@
             return importer.HasAsyncChecks && importer.ValidationStatus == SpreadsheetValidationStatus.Running ? $"{T.CheckingRows} {counts}" : counts;
         }
     }
+
+    // What became of the rows saved before the submit stopped, when the schema has a rollback callback.
+    private string? RollbackText => Importer.LastSubmitReport?.Rollback switch
+    {
+        null or SpreadsheetRollbackStatus.None => null,
+        SpreadsheetRollbackStatus.Done => T.ImportRolledBack,
+        _ => T.RollbackFailed,
+    };
 
     // Progress is announced at most every few seconds: a screen reader would otherwise be told about each batch. Before the first
     // batch is known (nothing to send yet, or the checks still run) the message has no count, so it never says "0 of 0".
@@ -1078,7 +1087,14 @@
                     @if (Importer.SubmitStatus is SpreadsheetSubmitStatus.Error or SpreadsheetSubmitStatus.Cancelled)
                     {
                         <p class="m-0 text-xs text-(--klyroo-text-muted)" data-slot="spreadsheet-submit-resume">
-                            @T.AlreadyImported(Importer.ImportedCount)
+                            @if (RollbackText is { } rollback)
+                            {
+                                <span class="block" data-slot="spreadsheet-submit-rollback" data-state="@Importer.LastSubmitReport!.Rollback.ToString().ToLowerInvariant()">@rollback</span>
+                            }
+                            @if (RollbackText is null || Importer.ImportedCount > 0)
+                            {
+                                @T.AlreadyImported(Importer.ImportedCount)
+                            }
                             @if (Importer.SubmitStatus == SpreadsheetSubmitStatus.Error)
                             {
                                 <span class="block font-medium text-(--klyroo-error-text)" role="alert" data-slot="spreadsheet-submit-error">@(Importer.SubmitError ?? T.ImportFailed)</span>

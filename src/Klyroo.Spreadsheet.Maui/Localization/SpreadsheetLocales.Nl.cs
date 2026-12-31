@@ -124,6 +124,8 @@ public static partial class SpreadsheetLocales
         ImportFailed = "De import is mislukt",
         Progress = (done, total) => $"{Grouped(done, ".")} van {Grouped(total, ".")}",
         AlreadyImported = n => n == 1 ? "1 rij is al geïmporteerd en wordt niet opnieuw verstuurd." : $"{Grouped(n, ".")} rijen zijn al geïmporteerd en worden niet opnieuw verstuurd.",
+        ImportRolledBack = "De al opgeslagen rijen zijn weer verwijderd. De volgende poging verstuurt alle rijen.",
+        RollbackFailed = "De al opgeslagen rijen konden niet worden verwijderd.",
         RowsRefused = n => $"Geweigerde rijen: {Grouped(n, ".")}",
         SendAgain = "Opnieuw versturen",
         SeeThem = "Bekijken",

@@ -13,4 +13,7 @@ internal static partial class SpreadsheetLog
 
     [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Spreadsheet import: an async check callback threw. The checks stopped, and the uploader sees a generic message.")]
     public static partial void CheckFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(EventId = 4, Level = LogLevel.Error, Message = "Spreadsheet import: the rollback callback did not finish (cancelled: {Cancelled}). The {Count} row(s) it had to remove stay accepted and are not sent again; what is left of them on the server is not known.")]
+    public static partial void RollbackFailed(ILogger logger, bool cancelled, int count, Exception exception);
 }

@@ -20,6 +20,7 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
     public Label? ProgressCount { get; private set; }
     public KlyProgress? Progress { get; private set; }
     public Label? ResumeNote { get; private set; }
+    public Label? RollbackNote { get; private set; }
     public Label? SubmitError { get; private set; }
     public Border? RejectedBox { get; private set; }
     public IReadOnlyList<KlyButton> RejectedButtons { get; private set; } = [];
@@ -28,7 +29,7 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
     {
         Children.Clear();
         SummaryValues = [];
-        ProgressLabel = ProgressCount = ResumeNote = SubmitError = null;
+        ProgressLabel = ProgressCount = ResumeNote = RollbackNote = SubmitError = null;
         Progress = null;
         RejectedBox = null;
         RejectedButtons = [];
@@ -86,8 +87,16 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
 
         if (importer.SubmitStatus is SpreadsheetSubmitStatus.Error or SpreadsheetSubmitStatus.Cancelled)
         {
-            ResumeNote = SheetUi.Text(texts.AlreadyImported(importer.ImportedCount), 12, KlyMauiTheme.TextMuted);
-            stack.Add(ResumeNote);
+            if (RollbackText(importer, texts) is { } rollback)
+            {
+                RollbackNote = SheetUi.Text(rollback, 12, KlyMauiTheme.TextMuted);
+                stack.Add(RollbackNote);
+            }
+            if (RollbackNote is null || importer.ImportedCount > 0)
+            {
+                ResumeNote = SheetUi.Text(texts.AlreadyImported(importer.ImportedCount), 12, KlyMauiTheme.TextMuted);
+                stack.Add(ResumeNote);
+            }
             if (importer.SubmitStatus == SpreadsheetSubmitStatus.Error)
             {
                 SubmitError = SheetUi.Text(importer.SubmitError ?? texts.ImportFailed, 12, SheetUi.TextOf(KlyColor.Error), FontAttributes.Bold);
@@ -98,6 +107,14 @@ internal sealed class ImportSubmitStep : VerticalStackLayout, IImportStep
         if (importer.RejectedCount > 0) stack.Add(BuildRejected(importer, texts));
         Children.Add(SheetUi.Card(stack, 16));
     }
+
+    /// <summary>What became of the rows saved before the submit stopped, when the schema has a rollback callback.</summary>
+    internal static string? RollbackText(SpreadsheetImporter importer, SpreadsheetTexts texts) => importer.LastSubmitReport?.Rollback switch
+    {
+        null or SpreadsheetRollbackStatus.None => null,
+        SpreadsheetRollbackStatus.Done => texts.ImportRolledBack,
+        _ => texts.RollbackFailed,
+    };
 
     private View BuildRejected(SpreadsheetImporter importer, SpreadsheetTexts texts)
     {

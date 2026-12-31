@@ -124,6 +124,8 @@ public static partial class SpreadsheetLocales
         ImportFailed = "فشل الاستيراد",
         Progress = (done, total) => $"{Grouped(done, ",")} من {Grouped(total, ",")}",
         AlreadyImported = n => $"تم استيراد {Grouped(n, ",")} {ArabicPlural(n, "صف", "صفوف")} بالفعل ولن يُعاد إرسالها.",
+        ImportRolledBack = "أُزيلت الصفوف التي حُفظت من قبل. ستُرسل المحاولة التالية كل الصفوف.",
+        RollbackFailed = "تعذّرت إزالة الصفوف التي حُفظت من قبل.",
         RowsRefused = n => $"الصفوف المرفوضة: {Grouped(n, ",")}",
         SendAgain = "إعادة إرسالها",
         SeeThem = "عرضها",

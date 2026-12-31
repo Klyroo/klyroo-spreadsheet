@@ -380,9 +380,10 @@ public class KlySpreadsheetImport : Border
                         ? $"{texts.RowsImported(importer.ImportedCount)}. {texts.RowsRefused(importer.RejectedCount)}."
                         : texts.RowsImported(importer.ImportedCount);
                 case SpreadsheetSubmitStatus.Cancelled:
-                    return texts.ImportCancelled;
+                    return ImportSubmitStep.RollbackText(importer, texts) is { } removed ? $"{texts.ImportCancelled}. {removed}" : texts.ImportCancelled;
                 case SpreadsheetSubmitStatus.Error:
-                    return importer.SubmitError is { Length: > 0 } error ? $"{texts.ImportFailed}. {error}" : texts.ImportFailed;
+                    var failed = importer.SubmitError is { Length: > 0 } error ? $"{texts.ImportFailed}. {error}" : texts.ImportFailed;
+                    return ImportSubmitStep.RollbackText(importer, texts) is { } undone ? $"{failed}. {undone}" : failed;
             }
             if (importer.CurrentStepKey != "review") return "";
             var counts = texts.LiveReview(importer.ImportableCount, importer.InvalidCount, importer.DiscardedCount);

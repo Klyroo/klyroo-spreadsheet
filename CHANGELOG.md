@@ -11,11 +11,14 @@ All notable changes to this project are documented in this file. The format foll
 - `SpreadsheetWorkbookReadOptions` (`NumberPrecision`, `SkipHiddenSheets`, `SkipHiddenRows`, `ExpandMergedCells`, `ExcelErrorPolicy` [`TreatAsIssue`, `TreatAsEmpty`, `KeepRaw`], `UncachedFormulaPolicy` [`Warn`, `Error`, `Ignore`]), new `SpreadsheetXlsxReader.Read` and `SpreadsheetXlsReader.Read` overloads taking it, and `SpreadsheetSchemaBuilder.WorkbookReadOptions` / `SpreadsheetSchema.WorkbookReadOptions`.
 - `SpreadsheetSheet.IsHidden` and `SpreadsheetSheet.CellDiagnostics` (`SpreadsheetCellDiagnostic`, `SpreadsheetCellDiagnosticKind`), surfaced in `SpreadsheetImporter` as typed `cell.excel-error` and `cell.formula-uncached` issues when enabled.
 - O(1) incrementally-maintained summary counters on `SpreadsheetImporter`: `RowCount`, `ImportableCount`, `InvalidCount`, `DiscardedCount`, `EditedCount`, `VisibleReviewRowCount` and `IssueSummary` (`SpreadsheetIssueSummary`). `PendingCount` is the number of rows the next submit sends, without building `PendingRows`.
+- `SubmitAsync` and `RetryRejectedAsync` return a `SpreadsheetSubmitReport` (rows sent, saved and refused, and a `SpreadsheetBatchResult` with its `SpreadsheetBatchOutcome` per batch), also kept in `SpreadsheetImporter.LastSubmitReport` for pages that let the component submit.
+- `OnRollbackAsync` on the schema (opt-in): when a later batch fails or the submit is cancelled, it receives the rows the earlier batches saved, to remove them. `SpreadsheetSubmitReport.Rollback` (`SpreadsheetRollbackStatus`) says what became of it: after `Done` the next submit sends every row, and after `Failed` or `Cancelled` the rows stay accepted, so none is saved twice. `SpreadsheetImporter.RollbackAsync` tries again, or undoes an import that is done. Both wizards say what happened, with the new texts `ImportRolledBack` and `RollbackFailed`.
 - Guides to build an import screen of your own and to share column rules between schemas.
 - `examples/HeadlessSpreadsheetExample` is a complete scenario: a file read into typed rows, a corrected cell, batches and the retry of a refused row, without a page. CI publishes it with NativeAOT, with the whole library, and runs it, and the getting started guide points to it.
 
 ### Changed
 
+- **Breaking:** `SpreadsheetImporter.SubmitAsync` and `RetryRejectedAsync` return `Task<SpreadsheetSubmitReport>` instead of `Task`. Code that awaits them compiles as before; an assembly compiled against an earlier version must be compiled again.
 - `Klyroo.Spreadsheet.Maui` declares Mac Catalyst 17 as its minimum instead of 15: the current .NET tools refuse to build an app for an older one. iOS stays at 15.
 
 ### Fixed

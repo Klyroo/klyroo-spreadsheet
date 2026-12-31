@@ -124,6 +124,8 @@ public static partial class SpreadsheetLocales
         ImportFailed = "A importação falhou",
         Progress = (done, total) => $"{Grouped(done, ".")} de {Grouped(total, ".")}",
         AlreadyImported = n => n == 1 ? "1 linha já foi importada e não será enviada de novo." : $"{Grouped(n, ".")} linhas já foram importadas e não serão enviadas de novo.",
+        ImportRolledBack = "As linhas já guardadas foram removidas. A próxima tentativa envia todas as linhas.",
+        RollbackFailed = "Não foi possível remover as linhas já guardadas.",
         RowsRefused = n => $"Linhas recusadas: {Grouped(n, ".")}",
         SendAgain = "Enviá-las de novo",
         SeeThem = "Vê-las",

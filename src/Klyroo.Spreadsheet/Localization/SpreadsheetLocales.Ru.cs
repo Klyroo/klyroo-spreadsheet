@@ -136,6 +136,8 @@ public static partial class SpreadsheetLocales
         ImportFailed = "Не удалось выполнить импорт",
         Progress = (done, total) => $"{Grouped(done, " ")} из {Grouped(total, " ")}",
         AlreadyImported = n => $"Уже импортировано строк: {Grouped(n, " ")}. Повторно они отправлены не будут.",
+        ImportRolledBack = "Уже сохранённые строки удалены. При следующей попытке будут отправлены все строки.",
+        RollbackFailed = "Не удалось удалить уже сохранённые строки.",
         RowsRefused = n => $"Отклонено строк: {Grouped(n, " ")}",
         SendAgain = "Отправить снова",
         SeeThem = "Показать",

@@ -123,6 +123,8 @@ public static partial class SpreadsheetLocales
         ImportFailed = "Der Import ist fehlgeschlagen",
         Progress = (done, total) => $"{Grouped(done, ".")} von {Grouped(total, ".")}",
         AlreadyImported = n => n == 1 ? "1 Zeile wurde bereits importiert und wird nicht erneut gesendet." : $"{Grouped(n, ".")} Zeilen wurden bereits importiert und werden nicht erneut gesendet.",
+        ImportRolledBack = "Die zuvor gespeicherten Zeilen wurden wieder entfernt. Der nächste Versuch sendet alle Zeilen.",
+        RollbackFailed = "Die bereits gespeicherten Zeilen konnten nicht entfernt werden.",
         RowsRefused = n => $"Abgelehnte Zeilen: {Grouped(n, ".")}",
         SendAgain = "Erneut senden",
         SeeThem = "Anzeigen",

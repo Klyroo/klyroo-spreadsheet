@@ -136,6 +136,8 @@ public static partial class SpreadsheetLocales
         ImportFailed = "导入失败",
         Progress = (done, total) => $"{Grouped(done, ",")} / {Grouped(total, ",")}",
         AlreadyImported = n => $"{Grouped(n, ",")} 行已导入，不会再次发送。",
+        ImportRolledBack = "已保存的行已被移除。下次尝试将发送所有行。",
+        RollbackFailed = "无法移除已保存的行。",
         RowsRefused = n => $"被拒绝的行：{Grouped(n, ",")}",
         SendAgain = "重新发送",
         SeeThem = "查看",

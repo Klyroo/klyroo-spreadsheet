@@ -442,6 +442,10 @@ public sealed record SpreadsheetTexts
 
     /// <summary>The note of a failed or cancelled import, given the number of rows already accepted (<c>"40 rows are already imported and will not be sent again."</c>).</summary>
     public Func<int, string> AlreadyImported { get; init; } = n => n == 1 ? "1 row is already imported and will not be sent again." : $"{SpreadsheetLocales.Grouped(n, ",")} rows are already imported and will not be sent again.";
+    /// <summary>Under a failed or cancelled import whose saved rows were removed again by the schema's rollback callback.</summary>
+    public string ImportRolledBack { get; init; } = "The rows already saved were removed again. The next try sends every row.";
+    /// <summary>Under a failed or cancelled import whose rollback callback failed: the saved rows stay imported.</summary>
+    public string RollbackFailed { get; init; } = "The rows already saved could not be removed.";
 
     /// <summary>The count of rows the server refused, given the count (<c>"Rows refused: 2"</c>).</summary>
     public Func<int, string> RowsRefused { get; init; } = n => $"Rows refused: {SpreadsheetLocales.Grouped(n, ",")}";

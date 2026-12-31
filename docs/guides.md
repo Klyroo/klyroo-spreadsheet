@@ -348,9 +348,61 @@ Console.WriteLine(importer.ImportedCount);       // 6
 
 `OnSubmitAsync` is the cancellable form of `OnSubmit`: it also receives a `CancellationToken`, which `importer.CancelSubmit()` cancels (the Cancel button of the component calls it while a submit runs), as does the token you pass to `SubmitAsync(cancellationToken)`. A cancelled submit ends in `SpreadsheetSubmitStatus.Cancelled` without an error, keeps the accepted rows, and `SubmitAsync` resumes it. The batch in flight when you cancel counts as not accepted, since the importer cannot know whether your server finished it, so make the call safe to repeat (an upsert, or an idempotency key built from the row). When both callbacks are set, `OnSubmitAsync` is used. `ResetSubmit()` forgets what was accepted so the next submit sends every row again, and loading a file or choosing another sheet or header row does it for you.
 
-An exception your callback throws is caught, logged, and ends the submit with the status `Error`; the uploader sees a generic text unless you threw a `SpreadsheetUserMessageException`, whose message is shown as it is. To refuse rows with a message, return `SpreadsheetRejectedRow` items instead. Batches already accepted are not undone.
+An exception your callback throws is caught, logged, and ends the submit with the status `Error`; the uploader sees a generic text unless you threw a `SpreadsheetUserMessageException`, whose message is shown as it is. To refuse rows with a message, return `SpreadsheetRejectedRow` items instead. Batches already accepted are not undone, unless you ask for it: see below.
 
 Accepted rows are final. They show as Imported in the component, and `EditCell`, `RevertCell`, `DiscardRows` and `RestoreRows` ignore them (`IsRowAccepted(index)` tells). While a submit runs, rows cannot be edited either, so a batch in flight is never recorded as accepted with data that changed. Once any row is accepted, and while a submit runs, `MappingLocked` is `true` and the column mapping, the answers to value questions, the sheet and the header row cannot change; `ResetSubmit()` unlocks them. `CanSubmit` is `false` when nothing is pending, so there is no "Import 0 rows", and `RetryRejectedAsync` needs the same conditions (no check running, no open question). A refusal for a row that was not in the batch is ignored.
+
+### Read what was saved, and undo a partial import
+
+`SubmitAsync` and `RetryRejectedAsync` return a `SpreadsheetSubmitReport`: how many rows were sent, saved and refused, and a `SpreadsheetBatchResult` per batch with the indexes of its rows and its `SpreadsheetBatchOutcome`. The component calls them for you, so read the same report from `importer.LastSubmitReport`.
+
+When half an import is worse than none, set `OnRollbackAsync`. If a batch throws or the submit is cancelled, it receives the rows that the earlier batches of this submit saved, before the submit ends:
+
+```csharp
+var stored = new HashSet<string>();
+var schema = SpreadsheetSchema.For<NameRow>(s =>
+{
+    s.BatchSize = 2;
+    s.Column(r => r.Name, c => c.Required());
+    s.OnSubmitAsync = async (rows, cancellationToken) =>
+    {
+        await Task.Delay(1, cancellationToken); // save the batch here, in one transaction
+        if (rows.Any(r => r.Value.Name == "E")) throw new HttpRequestException("API unavailable");
+        foreach (var row in rows) stored.Add(row.Value.Name!);
+        return null;
+    };
+    s.OnRollbackAsync = async (rows, cancellationToken) =>
+    {
+        await Task.Delay(1, cancellationToken); // delete these rows here
+        foreach (var row in rows) stored.Remove(row.Value.Name!);
+    };
+});
+
+var importer = new SpreadsheetImporter<NameRow>(schema);
+importer.LoadText("Name\nA\nB\nC\nD\nE\nF", "names.csv");
+
+var report = await importer.SubmitAsync();       // the third batch throws, so the first two are removed
+Console.WriteLine($"{report.Status}: {report.SentCount} sent, {report.SavedCount} saved"); // Error: 6 sent, 0 saved
+foreach (var batch in report.Batches)
+{
+    Console.WriteLine($"{batch.Number}: {batch.Outcome}");   // 1: RolledBack, 2: RolledBack, 3: Failed
+}
+Console.WriteLine(report.Rollback);              // Done
+Console.WriteLine(stored.Count);                 // 0
+```
+
+`report.Rollback` is a `SpreadsheetRollbackStatus`, and each value has one meaning:
+
+| Rollback | What it means | The rows |
+| :--- | :--- | :--- |
+| `None` | Nothing to remove, or no callback. | Those saved stay accepted. |
+| `Done` | The callback finished. | They are pending again: the next submit sends every row. |
+| `Failed` | The callback threw. The exception goes to `importer.Logger`. | They stay accepted, because some may still be stored, so a resume never saves a row twice. |
+| `Cancelled` | The callback was cancelled. | They stay accepted, as for `Failed`. |
+
+After `Failed` or `Cancelled`, `await importer.RollbackAsync()` tries again. After an import that went well, the same method undoes it. The wizard shows a line about the rollback under the error.
+
+Three things to know. The batch that failed is not given to the callback, so save each batch in one transaction. `CancelSubmit()` never cancels a rollback (a second click on Cancel must not leave half an import), but the token given to `SubmitAsync` does, so give the callback a time limit of its own. And the options created by `OnCreateOption` are not removed.
 
 ## Check rows and records against your server
 
