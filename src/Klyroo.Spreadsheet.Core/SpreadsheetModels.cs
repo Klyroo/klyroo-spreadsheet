@@ -233,6 +233,12 @@ public sealed record SpreadsheetSheet(
     /// kept only the first <see cref="MaxColumns"/>. The readers of <c>.xlsx</c> and <c>.xls</c> files never set it: such a workbook cannot have more columns.
     /// </summary>
     public bool ColumnsLeftOut { get; init; }
+
+    /// <summary><see langword="true"/> when the worksheet was marked hidden or very-hidden in the workbook.</summary>
+    public bool IsHidden { get; init; }
+
+    /// <summary>Workbook-level cell diagnostics (such as Excel error cells or uncached formulas) recorded by the workbook reader when enabled through <see cref="SpreadsheetWorkbookReadOptions"/>.</summary>
+    public IReadOnlyList<SpreadsheetCellDiagnostic>? CellDiagnostics { get; init; }
 }
 
 /// <summary>A parsed file made of one or more sheets. Build one yourself to import a format the library does not parse, then pass it to <see cref="SpreadsheetImporter.LoadWorkbook"/>.</summary>
@@ -507,9 +513,11 @@ public abstract partial class SpreadsheetImporter
     {
         get
         {
-            foreach (var row in ImportableRows)
+            if (ImportableCount == 0) return false;
+            if (_accepted.Count == 0) return true;
+            foreach (var row in _rowArr)
             {
-                if (!_accepted.Contains(row.Index)) return true;
+                if (row.Importable && !_accepted.Contains(row.Index)) return true;
             }
             return false;
         }
@@ -630,10 +638,11 @@ public abstract partial class SpreadsheetImporter
         }
         buffer.Position = 0;
 
+        var readOptions = Schema.EffectiveWorkbookReadOptions;
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, 8));
         if (CompoundFile.HasSignature(head))
         {
-            LoadWorkbook(SpreadsheetXlsReader.Read(buffer, fileName, Schema.NumberPrecision));
+            LoadWorkbook(SpreadsheetXlsReader.Read(buffer, fileName, readOptions));
             return;
         }
         if (extension == ".xls")
@@ -642,7 +651,7 @@ public abstract partial class SpreadsheetImporter
             // like a .csv file, while an HTML or XML export (a web page table, the Excel 2003 XML format) is refused, since its rows are markup.
             if (head.Length >= 4 && head[0] == 'P' && head[1] == 'K' && head[2] == 3 && head[3] == 4)
             {
-                LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, Schema.NumberPrecision));
+                LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, readOptions));
                 return;
             }
             var exported = Decode(Content(buffer));
@@ -659,7 +668,7 @@ public abstract partial class SpreadsheetImporter
         }
         if (extension == ".xlsx")
         {
-            LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, Schema.NumberPrecision));
+            LoadWorkbook(SpreadsheetXlsxReader.Read(buffer, fileName, readOptions));
             return;
         }
         LoadText(Decode(Content(buffer)), fileName);
@@ -879,7 +888,7 @@ public abstract partial class SpreadsheetImporter
         if (RowLocked(rowIndex)) return;
         _edits[(rowIndex, fieldKey)] = text.Trim();
         _serverRejections.Remove(rowIndex);
-        ReparseRows([rowIndex], alwaysRebuildQuestions: false);
+        ReparseColumn([rowIndex], fieldKey, alwaysRebuildQuestions: false);
         Changed?.Invoke();
     }
 
@@ -890,7 +899,7 @@ public abstract partial class SpreadsheetImporter
     {
         if (RowLocked(rowIndex)) return;
         _edits.Remove((rowIndex, fieldKey));
-        ReparseRows([rowIndex], alwaysRebuildQuestions: false);
+        ReparseColumn([rowIndex], fieldKey, alwaysRebuildQuestions: false);
         Changed?.Invoke();
     }
 
@@ -922,7 +931,7 @@ public abstract partial class SpreadsheetImporter
             changed.Add(rowIndex);
         }
         if (changed.Count == 0) return 0;
-        ReparseRows(changed, alwaysRebuildQuestions: false);
+        ReparseColumn(changed, fieldKey, alwaysRebuildQuestions: false);
         Changed?.Invoke();
         return changed.Count;
     }
@@ -950,7 +959,7 @@ public abstract partial class SpreadsheetImporter
         if (!Enum.IsDefined(match)) throw new ArgumentException($"{match} is not a SpreadsheetReplaceMatch.", nameof(match));
         if (match == SpreadsheetReplaceMatch.Part && find.Length == 0) throw new ArgumentException("The text to find inside the cells is empty.", nameof(find));
         if (!Fields.Any(f => string.Equals(f.Column.Key, fieldKey, StringComparison.Ordinal))) throw new ArgumentException($"No column has the key '{fieldKey}'.", nameof(fieldKey));
-        return Changes(AllRows, find.Trim());
+        return Changes(_rowArr, find.Trim());
 
         IEnumerable<(int, string)> Changes(IReadOnlyList<SpreadsheetRow> rows, string wanted)
         {
@@ -1058,14 +1067,40 @@ public abstract partial class SpreadsheetImporter
         private set => _reviewPage = Math.Max(0, value);
     }
 
+    private bool HasSecondaryReviewFilters =>
+        (ReviewTab != SpreadsheetReviewTab.Discarded && ReviewLevel != SpreadsheetReviewLevel.All)
+        || !string.IsNullOrEmpty(ReviewIssueFilter)
+        || !string.IsNullOrWhiteSpace(ReviewSearch);
+
+    /// <summary>The number of rows matching the current review filters, computed in O(1) when no secondary filter is active.</summary>
+    public int VisibleReviewRowCount => HasSecondaryReviewFilters
+        ? VisibleReviewRows.Count
+        : ReviewTab switch
+        {
+            SpreadsheetReviewTab.Importable => ImportableCount,
+            SpreadsheetReviewTab.Invalid => InvalidCount,
+            SpreadsheetReviewTab.Discarded => DiscardedCount,
+            _ => _rowArr.Length,
+        };
+
     /// <summary>The number of pages of <see cref="VisibleReviewRows"/> at <see cref="ReviewPageSize"/>. At least 1, so an empty table still has a first page.</summary>
-    public int ReviewPageCount => Math.Max(1, (VisibleReviewRows.Count + ReviewPageSize - 1) / ReviewPageSize);
+    public int ReviewPageCount => Math.Max(1, (VisibleReviewRowCount + ReviewPageSize - 1) / ReviewPageSize);
 
     /// <summary>The rows of the current page of <see cref="VisibleReviewRows"/>. A table renders this list, so a file of tens of thousands of rows renders one page of rows only.</summary>
     public IReadOnlyList<SpreadsheetRow> ReviewPageRows
     {
         get
         {
+            if (ReviewTab == SpreadsheetReviewTab.All && !HasSecondaryReviewFilters)
+            {
+                var startAll = ReviewPage * ReviewPageSize;
+                if (startAll >= _rowArr.Length) return [];
+                var lenAll = Math.Min(ReviewPageSize, _rowArr.Length - startAll);
+                var slice = new SpreadsheetRow[lenAll];
+                Array.Copy(_rowArr, startAll, slice, 0, lenAll);
+                return slice;
+            }
+
             var visible = VisibleReviewRows;
             var start = ReviewPage * ReviewPageSize;
             if (start >= visible.Count) return [];
@@ -1150,6 +1185,19 @@ public abstract partial class SpreadsheetImporter
                 return _visibleCache.List;
             }
 
+            if (!HasSecondaryReviewFilters)
+            {
+                var fastList = ReviewTab switch
+                {
+                    SpreadsheetReviewTab.Importable => ImportableRows,
+                    SpreadsheetReviewTab.Invalid => InvalidRows,
+                    SpreadsheetReviewTab.Discarded => DiscardedRows,
+                    _ => SnapshotAllRows(),
+                };
+                _visibleCache = (_rowsVersion, _viewVersion, fastList);
+                return fastList;
+            }
+
             IEnumerable<SpreadsheetRow> query = ReviewTab switch
             {
                 SpreadsheetReviewTab.Importable => ImportableRows,
@@ -1203,7 +1251,7 @@ public abstract partial class SpreadsheetImporter
             ("file", "File", "The Excel or CSV file", false, () => true, () => FileLoaded, () => FileLoaded ? 0 : 1),
             ("columns", "Columns", "File columns → fields", true, () => MissingFields.Count > 0, () => MissingFields.Count == 0, () => MissingFields.Count),
             ("values", "Values", "Unknown values", true, () => _questions.Count > 0, () => OpenQuestions.Count == 0, () => OpenQuestions.Count),
-            ("review", "Review", "Valid rows and issues", false, () => true, () => ImportableRows.Count > 0, () => ImportableRows.Count == 0 ? 1 : 0),
+            ("review", "Review", "Valid rows and issues", false, () => true, () => ImportableCount > 0, () => ImportableCount == 0 ? 1 : 0),
             ("submit", "Import", "Summary and import", false, () => true, () => SubmitStatus == SpreadsheetSubmitStatus.Done, () => 0),
         };
 
@@ -1454,7 +1502,7 @@ public abstract partial class SpreadsheetImporter
             Recompute();
             return;
         }
-        ReparseRows(question.RowIndexes.ToList(), alwaysRebuildQuestions: true);
+        ReparseColumn(question.RowIndexes.ToList(), question.FieldKey, alwaysRebuildQuestions: true);
     }
 
     private static SpreadsheetValueAnswer? PolicyToAnswer(SpreadsheetUnknownValuePolicy policy) => policy switch

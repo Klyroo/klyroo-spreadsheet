@@ -8,12 +8,20 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `SpreadsheetWorkbookReadOptions` (`NumberPrecision`, `SkipHiddenSheets`, `SkipHiddenRows`, `ExpandMergedCells`, `ExcelErrorPolicy` [`TreatAsIssue`, `TreatAsEmpty`, `KeepRaw`], `UncachedFormulaPolicy` [`Warn`, `Error`, `Ignore`]), new `SpreadsheetXlsxReader.Read` and `SpreadsheetXlsReader.Read` overloads taking it, and `SpreadsheetSchemaBuilder.WorkbookReadOptions` / `SpreadsheetSchema.WorkbookReadOptions`.
+- `SpreadsheetSheet.IsHidden` and `SpreadsheetSheet.CellDiagnostics` (`SpreadsheetCellDiagnostic`, `SpreadsheetCellDiagnosticKind`), surfaced in `SpreadsheetImporter` as typed `cell.excel-error` and `cell.formula-uncached` issues when enabled.
+- O(1) incrementally-maintained summary counters on `SpreadsheetImporter`: `RowCount`, `ImportableCount`, `InvalidCount`, `DiscardedCount`, `EditedCount`, `VisibleReviewRowCount` and `IssueSummary` (`SpreadsheetIssueSummary`).
 - Guides to build an import screen of your own and to share column rules between schemas.
 - `examples/HeadlessSpreadsheetExample` is a complete scenario: a file read into typed rows, a corrected cell, batches and the retry of a refused row, without a page. CI publishes it with NativeAOT, with the whole library, and runs it, and the getting started guide points to it.
 
 ### Changed
 
 - `Klyroo.Spreadsheet.Maui` declares Mac Catalyst 17 as its minimum instead of 15: the current .NET tools refuse to build an app for an older one. iOS stays at 15.
+
+### Fixed
+
+- `SpreadsheetXlsxReader` now normalizes ZIP relationship paths (leading slashes, backslashes, percent-encoding, `.`/`..`), matches worksheet relationships by OOXML Transitional and Strict `Type` URIs (ignoring external targets), reads OOXML strict ISO-8601 date cells (`t="d"`), detects uncached formula cells (`<f>` without `<v>`) and Excel error cells (`t="e"` / error values), and supports skipping hidden sheets/rows and budget-bounded merged-cell expansion (alongside BIFF8 `BOUNDSHEET`, `ROW` and `MERGECELLS` support in `SpreadsheetXlsReader`).
+- `SpreadsheetImporter` hot paths: `CreateAnsweredOptionsAsync` now re-parses only affected rows/columns instead of calling full `Recompute()`; `EditCell`, `RevertCell`, `ReplaceInColumn` and `AnswerValue`/`ClearAnswer` use column-scoped `ReparseColumn` (re-parsing only the changed column and columns derived from it via `From`); and `_rowArr` uses copy-on-write snapshots with direct unfiltered `ReviewPageRows` slicing to avoid full array copies on every edit.
 
 ## [0.1.0-preview.4]
 

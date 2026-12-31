@@ -77,4 +77,49 @@ internal static class SpreadsheetDateFormats
             ? date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
             : date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     }
+
+    // Normalizes an OOXML strict ISO-8601 date cell (t="d") into the same yyyy-MM-dd / yyyy-MM-dd HH:mm(:ss) shape
+    // that FormatSerial produces, preserving explicit non-UTC offsets when present.
+    internal static string FormatIsoDate(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (trimmed.Length == 0) return "";
+        if (trimmed.Length == 10 && DateOnly.TryParseExact(trimmed, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateOnly))
+        {
+            return dateOnly.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        var tIndex = trimmed.IndexOf('T');
+        if (tIndex < 0) tIndex = trimmed.IndexOf('t');
+        var hasExplicitOffset = tIndex >= 0 && (
+            trimmed.EndsWith('Z') || trimmed.EndsWith('z') ||
+            trimmed.AsSpan(tIndex + 1).IndexOfAny('+', '-') >= 0);
+
+        if (hasExplicitOffset)
+        {
+            if (DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dto))
+            {
+                if (dto.Offset == TimeSpan.Zero && (trimmed.EndsWith('Z') || trimmed.EndsWith('z')))
+                {
+                    return FormatDateTime(dto.DateTime);
+                }
+                return trimmed;
+            }
+            return trimmed;
+        }
+
+        if (DateTime.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt))
+        {
+            return FormatDateTime(dt);
+        }
+        return trimmed;
+    }
+
+    private static string FormatDateTime(DateTime date)
+    {
+        if (date.TimeOfDay == TimeSpan.Zero) return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return date.Second == 0
+            ? date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+    }
 }

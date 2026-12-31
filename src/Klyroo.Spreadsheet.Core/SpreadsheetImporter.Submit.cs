@@ -14,7 +14,20 @@ public abstract partial class SpreadsheetImporter
     public IReadOnlyList<SpreadsheetRow> AcceptedRows => _accepted.Where(i => i >= 0 && i < _rowArr.Length).Order().Select(i => _rowArr[i]).ToList();
 
     /// <summary>The importable rows that no accepted batch has covered: what the next <see cref="SubmitAsync"/> sends.</summary>
-    public IReadOnlyList<SpreadsheetRow> PendingRows => ImportableRows.Where(r => !_accepted.Contains(r.Index)).ToList();
+    public IReadOnlyList<SpreadsheetRow> PendingRows
+    {
+        get
+        {
+            if (ImportableCount == 0) return [];
+            if (_accepted.Count == 0) return ImportableRows;
+            var list = new List<SpreadsheetRow>(Math.Max(0, ImportableCount - _accepted.Count));
+            foreach (var row in _rowArr)
+            {
+                if (row.Importable && !_accepted.Contains(row.Index)) list.Add(row);
+            }
+            return list;
+        }
+    }
 
     /// <summary>
     /// Sends every importable row that was not accepted yet to the schema's submit callback in batches of
@@ -159,6 +172,9 @@ public abstract partial class SpreadsheetImporter
     // Runs the create-option callback for each value answered with Create, and records the returned option as a Map answer.
     private async Task CreateAnsweredOptionsAsync(CancellationToken cancellationToken)
     {
+        var affectedRows = new HashSet<int>();
+        string? singleFieldKey = null;
+        var multipleFields = false;
         var created = false;
         try
         {
@@ -169,12 +185,25 @@ public abstract partial class SpreadsheetImporter
                 var option = await col.CreateOptionAsync(q.RawValue, cancellationToken);
                 var value = string.IsNullOrEmpty(option?.Value) ? q.RawValue : option.Value;
                 _valueAnswers[q.Id] = new SpreadsheetValueAnswer(SpreadsheetValueAnswerAction.Map, value, option?.Label ?? value);
+                affectedRows.UnionWith(q.RowIndexes);
+                if (singleFieldKey is null) singleFieldKey = q.FieldKey;
+                else if (!string.Equals(singleFieldKey, q.FieldKey, StringComparison.Ordinal)) multipleFields = true;
                 created = true;
             }
         }
         finally
         {
-            if (created) Recompute();
+            if (created)
+            {
+                if (!multipleFields && singleFieldKey is not null)
+                {
+                    ReparseColumn(affectedRows, singleFieldKey, alwaysRebuildQuestions: true);
+                }
+                else
+                {
+                    ReparseRows(affectedRows, alwaysRebuildQuestions: true);
+                }
+            }
         }
     }
 }

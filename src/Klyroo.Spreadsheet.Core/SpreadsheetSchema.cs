@@ -32,7 +32,8 @@ public abstract class SpreadsheetSchema
         int lookupBatchSize,
         char? delimiter = null,
         Encoding? encoding = null,
-        SpreadsheetNumberPrecision numberPrecision = SpreadsheetNumberPrecision.Exact)
+        SpreadsheetNumberPrecision numberPrecision = SpreadsheetNumberPrecision.Exact,
+        SpreadsheetWorkbookReadOptions? workbookReadOptions = null)
     {
         Key = key;
         Accept = accept;
@@ -51,6 +52,7 @@ public abstract class SpreadsheetSchema
         Delimiter = delimiter;
         Encoding = encoding;
         NumberPrecision = numberPrecision;
+        WorkbookReadOptions = workbookReadOptions;
     }
 
     /// <summary>A name for the import. The component uses it to name the downloads and a saved mapping profile is tied to it.</summary>
@@ -99,6 +101,17 @@ public abstract class SpreadsheetSchema
     /// Delimited text is read as it is written, whatever this value.
     /// </summary>
     public SpreadsheetNumberPrecision NumberPrecision { get; }
+
+    /// <summary>
+    /// Options passed to <see cref="SpreadsheetXlsxReader"/> and <see cref="SpreadsheetXlsReader"/> by <see cref="SpreadsheetImporter.LoadFileAsync"/>.
+    /// When <see langword="null"/> (the default), <see cref="SpreadsheetWorkbookReadOptions.Default"/> is used with <see cref="NumberPrecision"/>.
+    /// </summary>
+    public SpreadsheetWorkbookReadOptions? WorkbookReadOptions { get; }
+
+    internal SpreadsheetWorkbookReadOptions EffectiveWorkbookReadOptions =>
+        WorkbookReadOptions ?? (NumberPrecision == SpreadsheetNumberPrecision.Exact
+            ? SpreadsheetWorkbookReadOptions.Default
+            : new SpreadsheetWorkbookReadOptions { NumberPrecision = NumberPrecision });
 
     /// <summary>The position of the row key column in <see cref="Columns"/>, or -1 when there is no row key.</summary>
     internal int RowKeyIndex { get; }
@@ -161,7 +174,7 @@ public sealed class SpreadsheetSchema<TRow> : SpreadsheetSchema where TRow : cla
 
     internal SpreadsheetSchema(SpreadsheetSchemaSettings<TRow> s, SpreadsheetColumn<TRow>[] columns)
         : base(s.Key, s.Accept, s.MaxRows, s.ForcedSheet, s.ForcedHeaderRow, columns, s.RowKeyField, s.Duplicates, s.ExistingAction,
-            s.RuleTimeoutLimit, s.BatchSize, s.ValidateBatchSize, s.LookupBatchSize, s.Delimiter, s.Encoding, s.NumberPrecision)
+            s.RuleTimeoutLimit, s.BatchSize, s.ValidateBatchSize, s.LookupBatchSize, s.Delimiter, s.Encoding, s.NumberPrecision, s.WorkbookReadOptions)
     {
         _factory = s.Factory;
         _typedColumns = columns;
@@ -279,6 +292,7 @@ internal sealed class SpreadsheetSchemaSettings<TRow> where TRow : class
     public char? Delimiter { get; init; }
     public Encoding? Encoding { get; init; }
     public SpreadsheetNumberPrecision NumberPrecision { get; init; }
+    public SpreadsheetWorkbookReadOptions? WorkbookReadOptions { get; init; }
     public IReadOnlyDictionary<string, TRow>? ExistingRecords { get; init; }
     public Func<TRow, IReadOnlyList<SpreadsheetRowIssue>>? ValidateRow { get; init; }
     public Func<IReadOnlyList<SpreadsheetRow<TRow>>, Task<IReadOnlyList<SpreadsheetRejectedRow>?>>? OnSubmit { get; init; }
@@ -325,6 +339,8 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
     public Encoding? Encoding { get; set; }
     /// <summary>How the numbers of an Excel workbook are read: every digit (<see cref="SpreadsheetNumberPrecision.Exact"/>, the default) or the 15 significant digits Excel shows (<see cref="SpreadsheetNumberPrecision.Excel"/>). See <see cref="SpreadsheetSchema.NumberPrecision"/>.</summary>
     public SpreadsheetNumberPrecision NumberPrecision { get; set; }
+    /// <summary>Options controlling how <see cref="SpreadsheetImporter.LoadFileAsync"/> reads <c>.xlsx</c> and <c>.xls</c> workbooks (hidden sheets/rows, merged cells, Excel errors, uncached formulas and number precision). See <see cref="SpreadsheetSchema.WorkbookReadOptions"/>.</summary>
+    public SpreadsheetWorkbookReadOptions? WorkbookReadOptions { get; set; }
     /// <summary>Records that already exist, keyed by the row key text. Needs <see cref="RowKey"/>. See <see cref="SpreadsheetSchema{TRow}.ExistingRecords"/>.</summary>
     public IReadOnlyDictionary<string, TRow>? ExistingRecords { get; set; }
     /// <summary>A cross-field check run on every row after the column rules. See <see cref="SpreadsheetSchema{TRow}.ValidateRow"/>.</summary>
@@ -438,6 +454,7 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
             Delimiter = Delimiter is { } delimiter ? SpreadsheetImporter.CheckDelimiter(delimiter, nameof(Delimiter)) : null,
             Encoding = Encoding,
             NumberPrecision = Enum.IsDefined(NumberPrecision) ? NumberPrecision : throw new ArgumentOutOfRangeException(nameof(NumberPrecision), NumberPrecision, "Not a value of SpreadsheetNumberPrecision."),
+            WorkbookReadOptions = ValidateReadOptions(WorkbookReadOptions),
             ExistingRecords = ExistingRecords,
             ValidateRow = ValidateRow,
             OnSubmit = OnSubmit,
@@ -446,6 +463,12 @@ public sealed class SpreadsheetSchemaBuilder<[DynamicallyAccessedMembers(Dynamic
             LookupExistingRecordsAsync = LookupExistingRecordsAsync,
         },
         [.. _columns]);
+
+    private static SpreadsheetWorkbookReadOptions? ValidateReadOptions(SpreadsheetWorkbookReadOptions? options)
+    {
+        options?.Validate();
+        return options;
+    }
 
     // One option per distinct value of an enum column that has no options of its own: the first declared name of the value is its text and, in words, its label.
     // The other names of the same value (an alias such as Medium = Normal) stay accepted as aliases of that option, so a file that uses them still matches.
