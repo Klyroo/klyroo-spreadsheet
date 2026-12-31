@@ -10,19 +10,14 @@ namespace Klyroo.Spreadsheet.Tests;
 /// The grid keyboard mode of the review table (<see cref="SpreadsheetKeyboardNavigation.Grid"/>): the markup, the call that starts the browser side and the focus that
 /// .NET leaves to it. The keys themselves are handled in the browser and tested in tests/js/grid-navigation.test.mjs.
 /// </summary>
-public sealed class GridKeyboardTests : BunitContext
+public sealed class GridKeyboardTests : SpreadsheetComponentTests
 {
-    private const string Module = "./_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js";
     private const string Editor = "[data-slot=spreadsheet-cell-editor]";
     private const string AgeTrigger = "[data-slot=spreadsheet-cell][data-field=age] [data-slot=spreadsheet-cell-trigger]";
-
-    private readonly BunitJSModuleInterop _module;
 
     public GridKeyboardTests()
     {
         Services.AddKlyrooSpreadsheet();
-        _module = JSInterop.SetupModule(Module);
-        _module.SetupVoid("gridNavigation", _ => true);
     }
 
     private static SpreadsheetImporter<ImportRow> ReviewOf(int rows)
@@ -37,17 +32,17 @@ public sealed class GridKeyboardTests : BunitContext
         return importer;
     }
 
-    private IRenderedComponent<KlySpreadsheetImport> Mount(SpreadsheetImporter<ImportRow> importer, bool grid = true, bool interactive = true, int pageSize = 50)
+    private IRenderedComponent<KlySpreadsheetImport> Mount(SpreadsheetImporter<ImportRow> importer, bool grid = true, int pageSize = 50)
     {
-        SetRendererInfo(new RendererInfo(interactive ? "Server" : "Static", interactive));
-        return Render<KlySpreadsheetImport>(p => p
-            .Add(x => x.Importer, importer)
-            .Add(x => x.PageSize, pageSize)
-            .Add(x => x.KeyboardNavigation, grid ? SpreadsheetKeyboardNavigation.Grid : SpreadsheetKeyboardNavigation.None));
+        return Render<KlySpreadsheetImport>(p =>
+        {
+            p.Add(x => x.Importer, importer).Add(x => x.PageSize, pageSize);
+            if (!grid) p.Add(x => x.KeyboardNavigation, SpreadsheetKeyboardNavigation.None);
+        });
     }
 
     [Fact]
-    public void The_grid_mode_makes_the_review_table_a_named_aria_grid_and_starts_the_keys_in_the_browser()
+    public void By_default_the_review_table_is_a_named_aria_grid_and_its_keys_start_in_the_browser()
     {
         var cut = Mount(ReviewOf(3));
 
@@ -58,12 +53,12 @@ public sealed class GridKeyboardTests : BunitContext
         var keys = cut.Find("[data-slot=spreadsheet-grid-keys]");
         Assert.Equal(keys.Id, table.GetAttribute("aria-describedby"));
         Assert.Contains("F2", keys.TextContent);
-        var call = Assert.Single(_module.Invocations["gridNavigation"]);
+        var call = Assert.Single(Module.Invocations["gridNavigation"]);
         Assert.Single(call.Arguments);
     }
 
     [Fact]
-    public void In_the_grid_mode_no_control_of_the_table_is_a_Tab_stop_until_the_browser_side_picks_one()
+    public void In_the_grid_the_controls_leave_the_Tab_order_to_the_one_the_browser_side_picks()
     {
         var cut = Mount(ReviewOf(3));
 
@@ -96,45 +91,92 @@ public sealed class GridKeyboardTests : BunitContext
         cut.InvokeAsync(() => importer.SetReviewTab(SpreadsheetReviewTab.Importable));
         cut.Find(AgeTrigger).Click();
 
-        Assert.Single(_module.Invocations["gridNavigation"]);
+        Assert.Single(Module.Invocations["gridNavigation"]);
     }
 
     [Fact]
-    public void The_review_table_is_a_plain_table_by_default()
+    public void Without_the_grid_keys_the_review_table_is_a_plain_table_and_no_module_is_loaded()
     {
         var cut = Mount(ReviewOf(3), grid: false);
 
-        var table = cut.Find("[data-slot=spreadsheet-grid]");
-        Assert.Null(table.GetAttribute("role"));
-        Assert.Null(table.GetAttribute("aria-rowcount"));
-        Assert.Null(cut.Find("[data-slot=spreadsheet-row]").GetAttribute("aria-rowindex"));
-        Assert.Empty(cut.FindAll("[data-slot=spreadsheet-grid-keys]"));
-        Assert.All(cut.FindAll("[data-slot=spreadsheet-grid] button"), b => Assert.False(b.HasAttribute("tabindex")));
-        Assert.Empty(_module.Invocations["gridNavigation"]);
+        AssertPlainTable(cut);
+        Assert.Empty(JSInterop.Invocations);
     }
 
     [Fact]
-    public void A_static_render_has_no_grid_and_starts_nothing()
+    public void Until_the_browser_side_runs_every_cell_stays_in_the_Tab_order()
     {
-        var cut = Mount(ReviewOf(3), interactive: false);
+        var start = Module.SetupVoid("gridNavigation", _ => true);
+        var importer = ReviewOf(3);
+        var cut = Mount(importer);
+        AssertPlainTable(cut);
 
-        Assert.Null(cut.Find("[data-slot=spreadsheet-grid]").GetAttribute("role"));
-        Assert.Empty(_module.Invocations["gridNavigation"]);
+        start.SetVoidResult();
+
+        cut.WaitForAssertion(() => Assert.Equal("grid", cut.Find("[data-slot=spreadsheet-grid]").GetAttribute("role")));
+        Assert.All(cut.FindAll("[data-slot=spreadsheet-grid] button"), b => Assert.Equal("-1", b.GetAttribute("tabindex")));
     }
 
     [Fact]
-    public void A_browser_that_cannot_start_the_keys_leaves_a_usable_table()
+    public async Task A_static_render_is_a_plain_table()
     {
-        var module = JSInterop.SetupModule(Module);
-        module.SetupVoid("gridNavigation", _ => true).SetException(new Microsoft.JSInterop.JSException("no module"));
+        await using var services = new ServiceCollection().AddLogging().AddKlyrooSpreadsheet().AddSingleton<Microsoft.JSInterop.IJSRuntime>(JSInterop.JSRuntime).BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
+
+        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<KlySpreadsheetImport>(ParameterView.FromDictionary(new Dictionary<string, object?> { ["Importer"] = ReviewOf(3) }))).ToHtmlString());
+
+        Assert.Contains("data-slot=\"spreadsheet-grid\"", html);
+        Assert.DoesNotContain("role=\"grid\"", html);
+        Assert.DoesNotContain("tabindex=\"-1\"", html);
+    }
+
+    [Fact]
+    public void A_browser_that_cannot_start_the_keys_keeps_a_plain_table_that_works()
+    {
+        Module.SetupVoid("gridNavigation", _ => true).SetException(new Microsoft.JSInterop.JSException("no module"));
         var importer = ReviewOf(2);
         var cut = Mount(importer);
+        AssertPlainTable(cut);
 
         cut.Find(AgeTrigger).Click();
         cut.Find(Editor).Input("7");
         cut.Find(Editor).KeyDown(new KeyboardEventArgs { Key = "Enter" });
 
         Assert.Equal(7, importer.Value(0).Age);
+        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);          // the editor, then the cell again: no browser side moves the focus
+    }
+
+    [Fact]
+    public void A_cell_that_cannot_be_edited_says_so()
+    {
+        var importer = new SpreadsheetImporter<ImportRow>(SpreadsheetSchema.For<ImportRow>(s =>
+        {
+            s.Column(r => r.Name, c => c.Key("name").Label("Name").Editable(false));
+            s.Column(r => r.Age, c => c.Key("age").Label("Age"));
+        }));
+        importer.LoadText("Name;Age\nAda;36\nBob;41", "people.csv");
+        importer.NextStep();
+        var cut = Mount(importer);
+
+        string?[] ReadOnly(int row) => [.. cut.FindAll($"[data-slot=spreadsheet-row][data-index='{row}'] td").Select(c => c.GetAttribute("aria-readonly"))];
+        Assert.Equal([null, null, "true", "true", null], ReadOnly(0));       // check box, row number, status, name, age
+
+        cut.InvokeAsync(() => importer.DiscardRows([0]));
+
+        cut.WaitForAssertion(() => Assert.Equal([null, null, "true", "true", "true"], ReadOnly(0)));
+        Assert.Equal([null, null, "true", "true", null], ReadOnly(1));
+    }
+
+    private static void AssertPlainTable(IRenderedComponent<KlySpreadsheetImport> cut)
+    {
+        var table = cut.Find("[data-slot=spreadsheet-grid]");
+        Assert.Null(table.GetAttribute("role"));
+        Assert.Null(table.GetAttribute("aria-rowcount"));
+        Assert.Null(cut.Find("[data-slot=spreadsheet-row]").GetAttribute("aria-rowindex"));
+        Assert.Empty(cut.FindAll("[data-slot=spreadsheet-grid-keys]"));
+        Assert.All(cut.FindAll("[data-slot=spreadsheet-grid] button, [data-slot=spreadsheet-grid] input"), c => Assert.False(c.HasAttribute("tabindex")));
+        Assert.Empty(cut.FindAll("[aria-readonly]"));
     }
 
     [Theory]
@@ -185,12 +227,10 @@ public sealed class GridKeyboardTests : BunitContext
     [Fact]
     public void The_grid_texts_follow_the_locale()
     {
-        SetRendererInfo(new RendererInfo("Server", true));
         var cut = Render<CascadingValue<Klyroo.UI.KlyLocale>>(p => p
             .Add(x => x.Value, Klyroo.UI.KlyLocales.All.First(l => l.Code == "fr"))
             .AddChildContent<KlySpreadsheetImport>(c => c
-                .Add(x => x.Importer, ReviewOf(1))
-                .Add(x => x.KeyboardNavigation, SpreadsheetKeyboardNavigation.Grid)));
+                .Add(x => x.Importer, ReviewOf(1))));
 
         Assert.Equal("Lignes du fichier", cut.Find("[data-slot=spreadsheet-grid]").GetAttribute("aria-label"));
         Assert.StartsWith("Les flèches", cut.Find("[data-slot=spreadsheet-grid-keys]").TextContent);

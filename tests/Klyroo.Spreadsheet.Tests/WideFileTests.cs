@@ -8,7 +8,7 @@ namespace Klyroo.Spreadsheet.Tests;
 // Delimited text has no column limit of its own: a header line of 160,000 columns is only 2.7 MB. Like Excel, the importer keeps
 // the first 16,384 columns of each row and says that it left the others out, instead of offering hundreds of thousands of columns.
 [PinCulture]
-public sealed class WideFileTests : BunitContext
+public sealed class WideFileTests : SpreadsheetComponentTests
 {
     public WideFileTests()
     {

@@ -14,7 +14,7 @@ export function downloadText(fileName, text, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/* Grid keyboard navigation of the review table (KeyboardNavigation="Grid"), after the grid mode of KlyDataListTable in Klyroo.Table, with
+/* Grid keyboard navigation of the review table (KeyboardNavigation="Grid", the default), after the grid mode of KlyDataListTable in Klyroo.Table, with
    the editing keys of a spreadsheet. The table has role=grid and one element at a time is in the Tab order (a roving tabindex): the control
    of a cell (its check box, the button of its row number or of its value) or, when it has none or it is disabled, the cell itself.
    - The arrows move to the next cell, Home and End to the ends of the row (with Ctrl, of the first and last row of the page), PageUp and
@@ -120,10 +120,16 @@ function gridLost() {
 }
 
 // One element of the grid is in the Tab order: the one marked last, or the control of the cell at the last place, or the first cell. A control
-// that became disabled cannot take the focus, so its cell takes its place.
+// that became disabled cannot take the focus, so its cell takes its place. A table that becomes a grid under the focus keeps it as its Tab stop.
 function gridEntry(table, state) {
   const marked = table.querySelector('[data-kly-grid-cell]');
   if (marked && !marked.disabled) return;
+  const focused = !marked && !state.last && table.contains(document.activeElement) ? gridCellOf(table, document.activeElement) : null;
+  if (focused) {
+    state.last = gridPosition(table, focused);
+    state.inside = true;
+    state.pointers = gridPointers;
+  }
   const cell = (marked && gridCellOf(table, marked)) || gridCellAt(table, state.last || { row: 1, col: 0 });
   if (cell) gridMark(table, gridTarget(cell));
 }
@@ -247,7 +253,7 @@ let gridPointers = 0;
 let gridPointerWatch = false;
 const GRID_ROOTS = new WeakSet();
 
-/** Starts the grid keys on the root of a KlySpreadsheetImport. The root listens once, whatever review table it holds later. */
+/** Starts the grid keys on the root of a KlySpreadsheetImport. The root listens once, whatever review table it holds later. .NET makes the table a grid (data-kly-grid) once this returned. */
 export function gridNavigation(root) {
   if (!root || GRID_ROOTS.has(root)) return;
   GRID_ROOTS.add(root);
@@ -287,6 +293,6 @@ export function gridNavigation(root) {
     new MutationObserver(() => {
       const t = table();
       if (t) gridRendered(root, t, state, pointers);
-    }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled'] });
+    }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'data-kly-grid'] });
   }
 }

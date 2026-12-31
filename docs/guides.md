@@ -670,11 +670,7 @@ Headless, set `importer.DefaultMaxRows` for the same effect, and read `Effective
 
 Goal: let users move through the review table and fix cells the way they do in a spreadsheet, without a Tab stop per cell.
 
-By default every check box and cell of the review table is a stop of the Tab key: a page of 50 rows and four columns is 300 stops. Set `KeyboardNavigation` to `Grid` and the table becomes an ARIA grid with one cell in the Tab order (a roving tabindex), like `KeyboardNavigation="Grid"` on the table of Klyroo.Table:
-
-```razor
-<KlySpreadsheetImport Importer="_importer" KeyboardNavigation="SpreadsheetKeyboardNavigation.Grid" />
-```
+The review table of `KlySpreadsheetImport` does this by default. It is an ARIA grid with one cell in the Tab order (a roving tabindex), like `KeyboardNavigation="Grid"` on the table of Klyroo.Table. There is nothing to set up:
 
 | Key | In the grid |
 | :--- | :--- |
@@ -688,11 +684,17 @@ By default every check box and cell of the review table is a stop of the Tab key
 | Tab in the editor | Commit and move right (Shift+Tab: left). |
 | Escape in the editor | Cancel and stay on the cell. |
 
-The focus goes to the control of a cell (its check box, the button of its row number or of its value), or to the cell itself when it has none or the row is left out. It stays on the grid when a render takes it away: after a commit that moves the row out of the current filter (a row fixed under "With errors"), the focus stays at its place, on the row that took it; after a row is left out, it goes to the nearest cell. The keys are handled in the browser, with no round trip per key, and the characters typed before the editor appears (a round trip on Blazor Server) are kept. Controls outside the table (filters, pager, selection bar) keep their own keys. The table is named by `SpreadsheetTexts.ReviewGrid` and described by `ReviewGridKeys`, which screen readers read when the focus enters it, and its rows carry `aria-rowindex` across pages ("row 52 of 300").
+The focus goes to the control of a cell (its check box, the button of its row number or of its value), or to the cell itself when it has none or the row is left out. It stays on the grid when a render takes it away: after a commit that moves the row out of the current filter (a row fixed under "With errors"), the focus stays at its place, on the row that took it; after a row is left out, it goes to the nearest cell. The keys are handled in the browser, with no round trip per key, and the characters typed before the editor appears (a round trip on Blazor Server) are kept. Controls outside the table (filters, pager, selection bar) keep their own keys. The table is named by `SpreadsheetTexts.ReviewGrid` and described by `ReviewGridKeys`, which screen readers read when the focus enters it, and its rows carry `aria-rowindex` across pages ("row 52 of 300"). A cell that cannot be edited (the status, a column whose `Editable` is `false`, a row left out or already imported) has `aria-readonly`.
 
 The keys of a composition belong to the input method. In the editor, the Enter that confirms a conversion of an input method editor (Chinese, Japanese, Korean) and the Escape that cancels it neither commit nor cancel the cell: the next Enter commits. This holds without the grid mode too, except in Safari, which reports that Enter as a plain one to .NET; the grid mode tells it apart in the browser. A dead key (`^` then `e` on a French keyboard) types nothing by itself, and the letter it makes (`ê`) starts editing like any character. On a cell, a key the input method takes neither moves nor starts editing, because a cell is not a text field the input method can write into: press Enter or F2 first, then type.
 
-The mode is off by default, so the Tab order of existing apps does not change, and it is interactive only: a static or prerendered table stays a plain table.
+The keys come from a small JavaScript module that the component loads when it first renders. The table becomes a grid once the module runs. Until then, in a static render, or when the module cannot load, it is a plain table with every cell in the Tab order.
+
+To go back to the plain table, where every check box and cell is a stop of the Tab key (300 stops for a page of 50 rows and four columns), set `KeyboardNavigation` to `None`. The component then loads no module for the keys:
+
+```razor
+<KlySpreadsheetImport Importer="_importer" KeyboardNavigation="SpreadsheetKeyboardNavigation.None" />
+```
 
 ## Replace a value in a whole column
 
@@ -714,13 +716,13 @@ var count = importer.CountReplaceInColumn("Age", "n/a", "");   // 0: the button 
 
 The changed rows are checked again at once and raise one `Changed` event, so a column fixed this way can turn a page of invalid rows importable, and a replaced unknown choice answers its value question. Each changed cell is an edit: `SpreadsheetCellView.Edited` is `true` and `RevertCell` brings back the text of the file, cell by cell. The text matched is the one the editor shows (an earlier edit, else the file text), not the label of an option. Rows left out change too, so a row brought back reads like the others; rows the server accepted, and every row while a submit runs, do not. Like `EditCell`, the method does not check `Editable`: offer it on the columns your UI lets users edit.
 
-In the Blazor wizard, set `FindAndReplace` to give users the same thing without code:
+The Blazor wizard gives users the same thing without code, as long as they may edit a column. Its review toolbar has a Find and replace button (`data-slot="spreadsheet-replace-toggle"`, with `aria-expanded`) that shows a panel (`spreadsheet-replace`, a group named by its heading) under the toolbar: the column, among those whose `Editable` is `true`, the text to find, the text to put instead, and Match the whole cell, checked by default (unchecked, every occurrence inside the cell is replaced). The panel counts the cells that would change as the user types (`CountReplaceInColumn`), and Replace all, or Enter in a text box, applies it. The live region announces how many cells changed, before the counts of the review, and the panel shows it in place of the count. Escape or Close hides the panel and gives the focus back to the button. Each changed cell is marked as edited, and Undo of the row inspector brings back its file text. The panel is a component of its own, so typing in it does not render the review table. Its texts are `SpreadsheetTexts.FindAndReplace`, `ReplaceTitle`, `ReplaceColumn`, `ReplaceFind`, `ReplaceWith`, `ReplaceWholeCell`, `ReplaceMatches`, `ReplaceAll`, `CellsReplaced`, `ReplaceHint` and `CloseReplace`. Set `FindAndReplace` to `false` to leave the button out:
 
 ```razor
-<KlySpreadsheetImport Importer="_importer" FindAndReplace="true" />
+<KlySpreadsheetImport Importer="_importer" FindAndReplace="false" />
 ```
 
-The review toolbar then has a Find and replace button (`data-slot="spreadsheet-replace-toggle"`, with `aria-expanded`) that shows a panel (`spreadsheet-replace`, a group named by its heading) under the toolbar: the column, among those whose `Editable` is `true`, the text to find, the text to put instead, and Match the whole cell, checked by default (unchecked, every occurrence inside the cell is replaced). The panel counts the cells that would change as the user types (`CountReplaceInColumn`), and Replace all, or Enter in a text box, applies it. The live region announces how many cells changed, before the counts of the review, and the panel shows it in place of the count. Escape or Close hides the panel and gives the focus back to the button. Each changed cell is marked as edited, and Undo of the row inspector brings back its file text. The panel is a component of its own, so typing in it does not render the review table. Its texts are `SpreadsheetTexts.FindAndReplace`, `ReplaceTitle`, `ReplaceColumn`, `ReplaceFind`, `ReplaceWith`, `ReplaceWholeCell`, `ReplaceMatches`, `ReplaceAll`, `CellsReplaced`, `ReplaceHint` and `CloseReplace`. The button is off by default and Blazor-only: the review of Klyroo.Spreadsheet.Maui has no column menu to host it, so call `ReplaceInColumn` from your own control there (and in Blazor, from a control of your own beside `KlySpreadsheetImport`, which draws the change since it listens to `Changed`).
+The panel is Blazor-only: the review of Klyroo.Spreadsheet.Maui has no column menu to host it, so call `ReplaceInColumn` from your own control there (and in Blazor, from a control of your own beside `KlySpreadsheetImport`, which draws the change since it listens to `Changed`).
 
 ## Export a template and the invalid rows
 
@@ -731,7 +733,7 @@ File.WriteAllText("template.csv", importer.ExportTemplateCsv());
 File.WriteAllText("rejected.csv", importer.ExportInvalidRowsCsv());
 ```
 
-The wizard offers both. The file step has a Download a template button, and the review step has a Download the invalid rows button as long as some row is invalid. In a browser they save the file through a small JavaScript module (`downloadText`, imported the first time you click), named `{schema key}-template.csv` and `{schema key}-invalid-rows.csv`. Set `OnDownload` to take the file yourself, which is what a .NET MAUI Blazor Hybrid app should do, or to store it elsewhere. The component then makes no JavaScript call:
+The wizard offers both. The file step has a Download a template button, and the review step has a Download the invalid rows button as long as some row is invalid. In a browser they save the file through a small JavaScript module (`downloadText`, imported the first time you click), named `{schema key}-template.csv` and `{schema key}-invalid-rows.csv`. Set `OnDownload` to take the file yourself, which is what a .NET MAUI Blazor Hybrid app should do, or to store it elsewhere. The component then makes no JavaScript call for them:
 
 ```razor
 <KlySpreadsheetImport Importer="_importer" OnDownload="SaveAsync" />
@@ -839,7 +841,7 @@ Goal: draw the import yourself, for example inside a page that already has its o
 
 Goal: test your schema and your page without a browser.
 
-The engine is plain C#, so test it with xUnit alone. The component is tested with [bUnit](https://bunit.dev): register the services, render the component with your importer, load text, and click the buttons the component exposes through `data-slot` attributes. The tests below compile with `xunit.v3` and `bunit`:
+The engine is plain C#, so test it with xUnit alone. The component is tested with [bUnit](https://bunit.dev): register the services, render the component with your importer, load text, and click the buttons the component exposes through `data-slot` attributes. The component loads a JavaScript module for the keys of the review grid, so set the JavaScript interop of bUnit to `Loose`, as below (or set `KeyboardNavigation` to `None`). The tests below compile with `xunit.v3` and `bunit`:
 
 ```csharp
 using Bunit;
@@ -896,6 +898,7 @@ public sealed class PriceImportComponentTests : BunitContext
     public PriceImportComponentTests()
     {
         Services.AddKlyrooSpreadsheet();
+        JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
     [Fact]

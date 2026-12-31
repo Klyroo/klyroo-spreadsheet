@@ -6,7 +6,7 @@ namespace Klyroo.Spreadsheet.Tests;
 
 // What a submit reports, and the rollback of an import that is all or nothing.
 [PinCulture]
-public sealed class SubmitReportTests : BunitContext
+public sealed class SubmitReportTests : SpreadsheetComponentTests
 {
     public SubmitReportTests()
     {

@@ -19,6 +19,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- **Breaking:** the review table of `KlySpreadsheetImport` is an ARIA grid by default (`KeyboardNavigation` is `SpreadsheetKeyboardNavigation.Grid` instead of `None`): one Tab stop instead of one per cell, the arrows to move, and the editing keys of a spreadsheet. The component loads its JavaScript module when it first renders, so a bUnit test in strict mode must set it up or use `JSRuntimeMode.Loose`. To go back, set `KeyboardNavigation="SpreadsheetKeyboardNavigation.None"`.
+- **Breaking:** the review of `KlySpreadsheetImport` shows the Find and replace button by default when the user may edit a column (`FindAndReplace` is `true` instead of `false`). To go back, set `FindAndReplace="false"`.
+- The review table takes the grid role only once its keys run in the browser. Before that, in a static render, or when the module cannot load, it is a plain table with every cell in the Tab order; it used to be a grid without any Tab stop. Cells that cannot be edited have `aria-readonly`, and a cell that has the focus when the keys start keeps it as the Tab stop of the grid.
 - **Breaking:** `SpreadsheetImporter.SubmitAsync` and `RetryRejectedAsync` return `Task<SpreadsheetSubmitReport>` instead of `Task`. Code that awaits them compiles as before; an assembly compiled against an earlier version must be compiled again.
 - `Klyroo.Spreadsheet.Maui` declares Mac Catalyst 17 as its minimum instead of 15: the current .NET tools refuse to build an app for an older one. iOS stays at 15.
 

@@ -12,7 +12,7 @@ What runs where. Everything below comes from the project files (`IsTrimmable`, `
 
 ## Blazor render modes
 
-The engine works in every mode, since it is plain C#. The component `KlySpreadsheetImport` reacts to clicks and input through Blazor events, so what matters is whether the page is interactive. Its only JavaScript is a download helper (`_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js`) that it imports the first time the user downloads the template or the invalid rows.
+The engine works in every mode, since it is plain C#. The component `KlySpreadsheetImport` reacts to clicks and input through Blazor events, so what matters is whether the page is interactive. Its only JavaScript is a small module (`_content/Klyroo.Spreadsheet/klyroo-spreadsheet.js`): the keys of the review grid, loaded when the component first renders (not with `KeyboardNavigation="None"`), and the download of the template and the invalid rows.
 
 | Render mode | Component | Notes |
 | :--- | :--- | :--- |

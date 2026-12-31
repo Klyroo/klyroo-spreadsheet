@@ -9,7 +9,7 @@ namespace Klyroo.Spreadsheet.Tests;
 
 // FindAndReplace: a button of the review toolbar shows a panel that calls ReplaceInColumn on a column the user may edit, counts the
 // cells first, and tells the live region how many changed. Each changed cell is an edit the row inspector undoes.
-public sealed class FindAndReplaceTests : BunitContext
+public sealed class FindAndReplaceTests : SpreadsheetComponentTests
 {
     // The review renders the All filter on each of its renders: a count of the renders of the review itself, not of the panel inside it.
     private int _reviewRenders;
@@ -51,7 +51,7 @@ public sealed class FindAndReplaceTests : BunitContext
 
     private IRenderedComponent<KlySpreadsheetImport> Open(SpreadsheetImporter importer)
     {
-        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer).Add(x => x.FindAndReplace, true));
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
         cut.Find(Toggle).Click();
         return cut;
     }
@@ -59,10 +59,14 @@ public sealed class FindAndReplaceTests : BunitContext
     private static string? ReferenceId(AngleSharp.Dom.IElement element) => element.GetAttribute("blazor:elementReference");
 
     [Fact]
-    public void It_is_off_by_default()
+    public void It_is_shown_by_default_and_an_app_can_leave_it_out()
     {
         var importer = ReviewOf("Name;City;Age\nAda;Paris;n/a");
         var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
+        cut.Find(Toggle).Click();
+        Assert.NotEmpty(cut.FindAll(Panel));
+
+        cut.Render(p => p.Add(x => x.FindAndReplace, false));
 
         Assert.Empty(cut.FindAll(Toggle));
         Assert.Empty(cut.FindAll(Panel));
@@ -72,7 +76,7 @@ public sealed class FindAndReplaceTests : BunitContext
     public void The_button_shows_a_named_panel_of_labelled_controls_and_moves_the_focus_to_Find()
     {
         var importer = ReviewOf("Name;City;Age\nAda;Paris;n/a");
-        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer).Add(x => x.FindAndReplace, true));
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer));
         Assert.Equal("false", cut.Find(Toggle).GetAttribute("aria-expanded"));
         Assert.Null(cut.Find(Toggle).GetAttribute("aria-controls"));
         Assert.Equal("Find and replace", cut.Find(Toggle).TextContent.Trim());
@@ -108,7 +112,7 @@ public sealed class FindAndReplaceTests : BunitContext
         var locked = new SpreadsheetImporter<ImportRow>(SpreadsheetSchema.For<ImportRow>(s => s.Column(r => r.Name, c => c.Editable(false))));
         locked.LoadText("Name\nAda", "people.csv");
         locked.NextStep();
-        var none = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, locked).Add(x => x.FindAndReplace, true));
+        var none = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, locked));
         Assert.Empty(none.FindAll(Toggle));
     }
 
@@ -213,8 +217,9 @@ public sealed class FindAndReplaceTests : BunitContext
     public void Escape_and_Close_close_the_panel_and_give_the_focus_back_to_the_button()
     {
         var importer = ReviewOf("Name;City;Age\nAda;Paris;36");
-        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer).Add(x => x.FindAndReplace, true));
-        var toggle = ReferenceId(cut.Find(Toggle));                                   // bUnit shows the id where the element is inserted
+        // bUnit shows the id of an element until its next render, and the grid keys render the review once more when they start.
+        var cut = Render<KlySpreadsheetImport>(p => p.Add(x => x.Importer, importer).Add(x => x.KeyboardNavigation, SpreadsheetKeyboardNavigation.None));
+        var toggle = ReferenceId(cut.Find(Toggle));
         cut.Find(Toggle).Click();
 
         cut.Find(Find).KeyDown(new KeyboardEventArgs { Key = "Escape", IsComposing = true });   // the input method cancels its conversion
@@ -286,7 +291,7 @@ public sealed class FindAndReplaceTests : BunitContext
         var importer = ReviewOf("Name;City;Age\nAda;Paris;n/a\nBob;Lyon;n/a");
         var cut = Render<CascadingValue<KlyLocale>>(p => p
             .Add(x => x.Value, KlyLocales.All.First(l => l.Code == "fr"))
-            .AddChildContent<KlySpreadsheetImport>(c => c.Add(x => x.Importer, importer).Add(x => x.FindAndReplace, true)));
+            .AddChildContent<KlySpreadsheetImport>(c => c.Add(x => x.Importer, importer)));
 
         cut.Find(Toggle).Click();
         cut.Find(Column).Change("age");

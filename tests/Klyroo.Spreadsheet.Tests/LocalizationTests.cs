@@ -8,7 +8,7 @@ using Xunit;
 namespace Klyroo.Spreadsheet.Tests;
 
 // The texts of the component and the messages of the issues follow the locale of Klyroo.UI, like the other Klyroo packages.
-public sealed class LocalizationTests : BunitContext
+public sealed class LocalizationTests : SpreadsheetComponentTests
 {
     public LocalizationTests()
     {

@@ -9,7 +9,7 @@ namespace Klyroo.Spreadsheet.Tests;
 
 // What a callback of the host throws goes to the log, never to the uploader, once per rule with a count, and a rule that keeps throwing is stopped.
 [PinCulture]
-public sealed class HostFailureReportingTests : BunitContext
+public sealed class HostFailureReportingTests : SpreadsheetComponentTests
 {
     private sealed class Capture : ILogger
     {

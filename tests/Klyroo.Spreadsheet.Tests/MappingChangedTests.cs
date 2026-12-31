@@ -5,7 +5,7 @@ using Xunit;
 namespace Klyroo.Spreadsheet.Tests;
 
 // The app is told when the user's mapping changes, so it can persist the profile.
-public sealed class MappingChangedTests : BunitContext
+public sealed class MappingChangedTests : SpreadsheetComponentTests
 {
     public MappingChangedTests()
     {

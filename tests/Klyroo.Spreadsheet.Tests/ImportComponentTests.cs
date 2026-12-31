@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Klyroo.Spreadsheet.Tests;
 
-public sealed class ImportComponentTests : BunitContext
+public sealed class ImportComponentTests : SpreadsheetComponentTests
 {
     public ImportComponentTests()
     {

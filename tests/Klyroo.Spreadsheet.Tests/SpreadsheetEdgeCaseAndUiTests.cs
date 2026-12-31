@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Klyroo.Spreadsheet.Tests;
 
-public sealed class SpreadsheetEdgeCaseAndUiTests : BunitContext
+public sealed class SpreadsheetEdgeCaseAndUiTests : SpreadsheetComponentTests
 {
     public SpreadsheetEdgeCaseAndUiTests()
     {

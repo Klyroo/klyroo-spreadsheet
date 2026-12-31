@@ -147,11 +147,11 @@ const TRIGGER = 'button[data-slot=spreadsheet-cell-trigger]';
 
 // A review table like KlySpreadsheetImport renders it: the check box, the row number, the status, then one cell per field (`fields` of them),
 // for the rows `values` (one array of texts per row). Clicking a value opens its editor, like StartCellEdit.
-function review({ values = [['Ada', '36'], ['Bob', '41'], ['Cy', '29']], page = 1, pages = 3, dir = null } = {}) {
+function review({ values = [['Ada', '36'], ['Bob', '41'], ['Cy', '29']], page = 1, pages = 3, dir = null, plain = false } = {}) {
     observers = [];
     const root = new Element('div', { 'data-slot': 'spreadsheet-import' });
     root.parentElement = body;
-    const table = new Element('table', { role: 'grid', 'data-kly-grid': 'true', ...(dir ? { dir } : {}) });
+    const table = new Element('table', { ...(plain ? {} : { role: 'grid', 'data-kly-grid': 'true' }), ...(dir ? { dir } : {}) });
     const fields = values[0]?.length ?? 2;
     const head = new Element('tr').append(
         new Element('th').append(new Element('input', { type: 'checkbox', tabindex: '-1' })),
@@ -564,4 +564,31 @@ test('a dead key types nothing, and the letter it makes starts editing, before t
     grid.render();
     assert.equal(editorOf(grid).value, 'êé');
     assert.equal(grid.typed, 'êé');
+});
+
+// .NET renders a plain table, starts the keys, then makes the table a grid.
+const becomeGrid = grid => {
+    grid.table.setAttribute('data-kly-grid', 'true');
+    grid.render();
+};
+const tabStops = grid => grid.table.querySelectorAll('[tabindex=0]');
+
+test('a table that becomes a grid after the start gets its Tab stop then', () => {
+    const grid = review({ plain: true });
+    assert.equal(tabStops(grid).length, 0);
+    assert.equal(press(grid, 'ArrowDown', {}, cell(grid, 1, 3).children[0]).defaultPrevented, false);
+    becomeGrid(grid);
+    assert.deepEqual(tabStops(grid), [cell(grid, 0, 0).children[0]]);
+    assert.equal(document.activeElement === grid.table, false);
+});
+
+test('a table that becomes a grid under the focus keeps the focused cell as its Tab stop', () => {
+    const grid = review({ plain: true });
+    const value = cell(grid, 2, 3).children[0];
+    value.focus();
+    becomeGrid(grid);
+    assert.deepEqual(tabStops(grid), [value]);
+    assert.equal(document.activeElement, value);
+    press(grid, 'ArrowDown');
+    assert.equal(document.activeElement, cell(grid, 3, 3).children[0]);
 });

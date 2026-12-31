@@ -10,7 +10,7 @@ namespace Klyroo.Spreadsheet.Tests;
 
 // Large files: the importer touches only the rows a change concerns, caches the lists it builds, and pages the review.
 [PinCulture]
-public sealed class ScaleTests : BunitContext
+public sealed class ScaleTests : SpreadsheetComponentTests
 {
     private const int Rows = 50_000;
 
