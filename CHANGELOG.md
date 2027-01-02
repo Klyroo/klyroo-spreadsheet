@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.2.0-preview.1]
+
 ### Added
 
 - `SpreadsheetWorkbookReadOptions` (`NumberPrecision`, `SkipHiddenSheets`, `SkipHiddenRows`, `ExpandMergedCells`, `ExcelErrorPolicy` [`TreatAsIssue`, `TreatAsEmpty`, `KeepRaw`], `UncachedFormulaPolicy` [`Warn`, `Error`, `Ignore`]), new `SpreadsheetXlsxReader.Read` and `SpreadsheetXlsReader.Read` overloads taking it, and `SpreadsheetSchemaBuilder.WorkbookReadOptions` / `SpreadsheetSchema.WorkbookReadOptions`.
@@ -185,7 +187,8 @@ All notable changes to this project are documented in this file. The format foll
 - Batched submit through `OnSubmit` with per-row server rejections and a retry of the rejected rows.
 - `Klyroo.Spreadsheet`: the `KlySpreadsheetImport` wizard for Blazor and .NET MAUI Blazor Hybrid, with column and value mapping, an editable review table, a row inspector and a precompiled stylesheet, registered with `AddKlyrooSpreadsheet()`.
 
-[Unreleased]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.4...HEAD
+[Unreleased]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.2.0-preview.1...HEAD
+[0.2.0-preview.1]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.4...v0.2.0-preview.1
 [0.1.0-preview.4]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.3...v0.1.0-preview.4
 [0.1.0-preview.3]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.2...v0.1.0-preview.3
 [0.1.0-preview.2]: https://github.com/klyroo/klyroo-spreadsheet/compare/v0.1.0-preview.1...v0.1.0-preview.2
